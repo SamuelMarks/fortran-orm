@@ -14,10 +14,15 @@ PROGRAM fortran2003_spectroscopy_crud
   !> @type spectral_line_t
   !> @brief 32-byte BIND(C) rovibrational molecular absorption transition.
   TYPE, BIND(C) :: spectral_line_t
+    !> @brief Primary-key HITRAN transition ID.
     INTEGER(C_INT32_T) :: line_id
+    !> @brief Optimistic concurrency revision counter.
     INTEGER(C_INT32_T) :: rev_no
+    !> @brief Transition center wavenumber in cm^-1.
     REAL(C_DOUBLE) :: wavenumber_cm1
+    !> @brief Spectral line intensity at 296 K.
     REAL(C_DOUBLE) :: line_strength
+    !> @brief Fixed-width 8-byte molecule formula.
     CHARACTER(KIND=C_CHAR) :: molecule(8)
   END TYPE spectral_line_t
 

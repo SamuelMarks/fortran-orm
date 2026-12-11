@@ -1,4 +1,5 @@
 !> @file fortran95_shallow_water_tsunami.f95
+!> @module swe_tsunami_f95_mod
 !> @brief ISO/IEC 1539-1:1997 Fortran 95 2D linearized shallow-water wave
 !> bathymetry solver with `corm_grid2d_f95` mesh checkpointing & `FORALL` masks.
 !>

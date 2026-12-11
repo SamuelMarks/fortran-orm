@@ -1,4 +1,5 @@
 !> @file fortran2003_clinical_pharmacokinetics.f90
+!> @module pk_two_comp_f2003_mod
 !> @brief ISO/IEC 1539-1:2004 Fortran 2003 two-compartment IV pharmacokinetic
 !> clinical trial ledger with sharding, 38-digit decimals, OAuth2, & EBCDIC.
 !>

@@ -1,4 +1,5 @@
 !> @file fortran2023_carbon_flux_unit_of_work.f90
+!> @module carbon_nee_f2023_mod
 !> @brief ISO/IEC 1539-1:2023 Fortran 2023 eddy-covariance biosphere Net
 !> Ecosystem Exchange (NEE) & 38-digit carbon-credit Unit-of-Work ledger.
 !>

@@ -1,4 +1,5 @@
 !> @file fortran2018_mhd_alfven_strided.f90
+!> @module mhd_alfven_f2018_mod
 !> @brief ISO/IEC 1539-1:2018 Fortran 2018 1D/2D ideal Magnetohydrodynamics
 !> (MHD) shear Alfven-wave solver using strided `CFI_cdesc_t` array views.
 !>

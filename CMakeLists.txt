@@ -1,4 +1,8 @@
-cmake_minimum_required(VERSION 3.14)
+# @file CMakeLists.txt
+# @module fortran_orm_cmake_root
+# @brief Root CMake build configuration for fortran-orm across ISO C89 and
+# all 12 FORTRAN / Fortran standards (1957 FORTRAN I .. Fortran 2023).
+cmake_minimum_required(VERSION 3.18)
 
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
@@ -26,14 +30,24 @@ endif()
 
 project(fortran-orm VERSION 0.1.0 LANGUAGES C Fortran)
 
+if(APPLE)
+  find_program(_fo_apple_libtool libtool HINTS /usr/bin)
+  if(_fo_apple_libtool)
+    set(CMAKE_C_ARCHIVE_CREATE
+        "${_fo_apple_libtool} -static -no_warning_for_no_symbols -o <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_C_ARCHIVE_FINISH "")
+  endif()
+endif()
+
 list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 include(FetchContent)
 include(FortranStandardsProbe)
 
 option(FORTRAN_ORM_BUILD_TESTS "Build C89 and 12-era Fortran test suites" ON)
 option(FORTRAN_ORM_BUILD_EXAMPLES "Build runnable Fortran example programs" ON)
-option(FORTRAN_ORM_ENABLE_COVERAGE "Enable GCC/Clang coverage instrumentation on fortran-orm C targets" OFF)
+option(FORTRAN_ORM_ENABLE_COVERAGE "Enable GCC/GFortran/Clang coverage instrumentation on fortran-orm C89 and Fortran targets" OFF)
 option(FORTRAN_ORM_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 # Default c-orm backend configuration (all drivers enabled, COBOL copybook off)
@@ -63,9 +77,34 @@ set(C_FS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(C_FS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 
 set(FORTRAN_ORM_C_ORM_DIR "" CACHE PATH "Optional local path to c-orm repository")
-if(NOT FORTRAN_ORM_C_ORM_DIR AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/../c-orm/CMakeLists.txt")
-  set(FORTRAN_ORM_C_ORM_DIR "${CMAKE_CURRENT_LIST_DIR}/../c-orm")
+if(NOT FORTRAN_ORM_C_ORM_DIR)
+  foreach(_corm_rel "../c-orm" "../../c-orm")
+    if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/${_corm_rel}/CMakeLists.txt")
+      get_filename_component(FORTRAN_ORM_C_ORM_DIR "${CMAKE_CURRENT_LIST_DIR}/${_corm_rel}" ABSOLUTE)
+      break()
+    endif()
+  endforeach()
 endif()
+
+foreach(_sib_pair
+    "CDD_C;../cdd-c"
+    "CDD_C;../../cdd-c"
+    "CFS;../c-fs"
+    "CFS;../../c-fs"
+    "C89STRINGUTILS;../c89stringutils"
+    "C89STRINGUTILS;../../c89stringutils"
+    "C_STR_SPAN;../c-str-span"
+    "C_STR_SPAN;../../c-str-span"
+    "GREATEST;../greatest"
+    "GREATEST;../../greatest")
+  list(GET _sib_pair 0 _fc_var)
+  list(GET _sib_pair 1 _rel_dir)
+  if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_${_fc_var} AND
+     EXISTS "${CMAKE_CURRENT_LIST_DIR}/${_rel_dir}/CMakeLists.txt")
+    get_filename_component(_abs_sib "${CMAKE_CURRENT_LIST_DIR}/${_rel_dir}" ABSOLUTE)
+    set(FETCHCONTENT_SOURCE_DIR_${_fc_var} "${_abs_sib}" CACHE PATH "")
+  endif()
+endforeach()
 
 if(FORTRAN_ORM_C_ORM_DIR AND EXISTS "${FORTRAN_ORM_C_ORM_DIR}/CMakeLists.txt")
   FetchContent_Declare(c_orm SOURCE_DIR "${FORTRAN_ORM_C_ORM_DIR}")
@@ -83,6 +122,35 @@ endif()
 if(FORTRAN_ORM_BUILD_TESTS AND TARGET c-orm)
   target_compile_definitions(c-orm PUBLIC C_ORM_TEST_ALLOCATOR=1)
 endif()
+
+# Strip -Werror (and GNU-unsupported -Wshorten-64-to-32) from third-party
+# FetchContent targets so upstream glibc _FORTIFY_SOURCE warnings never break
+# Release builds, while fortran-orm itself enforces strict -Werror below.
+foreach(_fo_dep_tgt
+    c89stringutils c89stringutils_compiler_flags
+    c_str_span c_str_span_compiler_flags
+    cfs cfs_build_flags
+    c_cdd cdd-c c_cdd_internal_flags c_cdd_compiler_flags
+    c-orm c-orm-async)
+  if(TARGET ${_fo_dep_tgt})
+    foreach(_fo_prop COMPILE_OPTIONS INTERFACE_COMPILE_OPTIONS)
+      get_target_property(_fo_opts ${_fo_dep_tgt} ${_fo_prop})
+      if(_fo_opts)
+        list(REMOVE_ITEM _fo_opts "-Werror")
+        string(REPLACE ":-Werror;" ":;" _fo_opts "${_fo_opts}")
+        string(REPLACE "-Werror;" "" _fo_opts "${_fo_opts}")
+        string(REPLACE ";-Werror" "" _fo_opts "${_fo_opts}")
+        string(REPLACE ":-Werror>" ":>" _fo_opts "${_fo_opts}")
+        if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+          list(REMOVE_ITEM _fo_opts "-Wshorten-64-to-32")
+          string(REPLACE ";-Wshorten-64-to-32" "" _fo_opts "${_fo_opts}")
+          string(REPLACE "-Wshorten-64-to-32;" "" _fo_opts "${_fo_opts}")
+        endif()
+        set_target_properties(${_fo_dep_tgt} PROPERTIES ${_fo_prop} "${_fo_opts}")
+      endif()
+    endforeach()
+  endif()
+endforeach()
 
 set(BUILD_TESTING "${_fortran_orm_old_build_testing}")
 set(CMAKE_C_FLAGS "${_fortran_orm_saved_c_flags}")
@@ -115,12 +183,16 @@ else()
   )
 endif()
 
-set(FORTRAN_ORM_INSTR_COMPILE_FLAGS)
-set(FORTRAN_ORM_INSTR_C_LINK_FLAGS)
-set(FORTRAN_ORM_INSTR_EXTRA_LIBS)
+# Target-scoped coverage & sanitizer interface target (zero global flag pollution)
+add_library(fortran_orm_instrumentation INTERFACE)
 if(FORTRAN_ORM_ENABLE_COVERAGE AND NOT MSVC)
-  list(APPEND FORTRAN_ORM_INSTR_COMPILE_FLAGS --coverage -O0 -g)
-  list(APPEND FORTRAN_ORM_INSTR_C_LINK_FLAGS --coverage)
+  if(CMAKE_C_COMPILER_ID STREQUAL CMAKE_Fortran_COMPILER_ID OR FORTRAN_ORM_HAS_COVERAGE_FLAG)
+    target_compile_options(fortran_orm_instrumentation INTERFACE --coverage -O0 -g)
+  else()
+    target_compile_options(fortran_orm_instrumentation INTERFACE
+      $<$<COMPILE_LANGUAGE:C>:--coverage -O0 -g>
+    )
+  endif()
   if(APPLE AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     execute_process(
       COMMAND "${CMAKE_C_COMPILER}" -print-resource-dir
@@ -129,15 +201,37 @@ if(FORTRAN_ORM_ENABLE_COVERAGE AND NOT MSVC)
       ERROR_QUIET
     )
     if(EXISTS "${_clang_res_dir}/lib/darwin/libclang_rt.profile_osx.a")
-      list(APPEND FORTRAN_ORM_INSTR_EXTRA_LIBS "${_clang_res_dir}/lib/darwin/libclang_rt.profile_osx.a")
+      target_link_libraries(fortran_orm_instrumentation INTERFACE
+        "${_clang_res_dir}/lib/darwin/libclang_rt.profile_osx.a")
+    endif()
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" AND FORTRAN_ORM_HAS_COVERAGE_FLAG)
+      execute_process(
+        COMMAND "${CMAKE_Fortran_COMPILER}" -print-file-name=libgcov.a
+        OUTPUT_VARIABLE _gfc_libgcov
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+      )
+      if(_gfc_libgcov AND EXISTS "${_gfc_libgcov}")
+        target_link_libraries(fortran_orm_instrumentation INTERFACE "${_gfc_libgcov}")
+      endif()
     endif()
   else()
-    list(APPEND FORTRAN_ORM_INSTR_EXTRA_LIBS --coverage)
+    target_link_options(fortran_orm_instrumentation INTERFACE --coverage)
+    target_link_libraries(fortran_orm_instrumentation INTERFACE --coverage)
   endif()
 endif()
 if(FORTRAN_ORM_ENABLE_ASAN AND NOT MSVC)
-  list(APPEND FORTRAN_ORM_INSTR_COMPILE_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer -g)
-  list(APPEND FORTRAN_ORM_INSTR_C_LINK_FLAGS -fsanitize=address,undefined)
+  target_compile_options(fortran_orm_instrumentation INTERFACE
+    $<$<COMPILE_LANGUAGE:C>:-fsanitize=address,undefined -fno-omit-frame-pointer -g>
+  )
+  if(NOT APPLE)
+    if(CMAKE_C_COMPILER_ID STREQUAL CMAKE_Fortran_COMPILER_ID)
+      target_compile_options(fortran_orm_instrumentation INTERFACE
+        $<$<COMPILE_LANGUAGE:Fortran>:-fsanitize=address,undefined -fno-omit-frame-pointer -g>
+      )
+    endif()
+    target_link_options(fortran_orm_instrumentation INTERFACE -fsanitize=address,undefined)
+  endif()
   if(APPLE AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     execute_process(
       COMMAND "${CMAKE_C_COMPILER}" -print-resource-dir
@@ -147,13 +241,15 @@ if(FORTRAN_ORM_ENABLE_ASAN AND NOT MSVC)
     )
     set(_asan_dar_dir "${_asan_res_dir}/lib/darwin")
     if(EXISTS "${_asan_dar_dir}/libclang_rt.asan_osx_dynamic.dylib")
-      list(APPEND FORTRAN_ORM_INSTR_EXTRA_LIBS
+      target_link_libraries(fortran_orm_instrumentation INTERFACE
         "${_asan_dar_dir}/libclang_rt.asan_osx_dynamic.dylib"
-        "-Wl,-rpath,${_asan_dar_dir}"
+      )
+      target_link_options(fortran_orm_instrumentation INTERFACE
+        "LINKER:-rpath,${_asan_dar_dir}"
       )
     endif()
     if(EXISTS "${_asan_dar_dir}/libclang_rt.ubsan_osx_dynamic.dylib")
-      list(APPEND FORTRAN_ORM_INSTR_EXTRA_LIBS
+      target_link_libraries(fortran_orm_instrumentation INTERFACE
         "${_asan_dar_dir}/libclang_rt.ubsan_osx_dynamic.dylib"
       )
     endif()
@@ -194,9 +290,12 @@ if(FORTRAN_ORM_HAS_CFI_HEADER)
     target_include_directories(fortran_orm_c SYSTEM PRIVATE "${FORTRAN_ORM_CFI_INCLUDE_DIR}")
   endif()
 endif()
-target_link_libraries(fortran_orm_c PRIVATE c-orm PUBLIC ${FORTRAN_ORM_INSTR_EXTRA_LIBS})
+if(FORTRAN_ORM_CHARLEN_INT)
+  target_compile_definitions(fortran_orm_c PUBLIC FORTRAN_ORM_CHARLEN_INT=1)
+endif()
+target_link_libraries(fortran_orm_c PRIVATE c-orm fortran_orm_instrumentation)
 target_compile_definitions(fortran_orm_c PUBLIC $<$<BOOL:${BUILD_SHARED_LIBS}>:FORTRAN_ORM_SHARED>)
-target_compile_options(fortran_orm_c PRIVATE ${FORTRAN_ORM_C_STRICT_OPTIONS} ${FORTRAN_ORM_INSTR_COMPILE_FLAGS})
+target_compile_options(fortran_orm_c PRIVATE ${FORTRAN_ORM_C_STRICT_OPTIONS})
 
 # Reproducible binding regeneration target using ../cdd-c
 add_custom_target(fortran_orm_regen
@@ -219,7 +318,10 @@ function(fortran_orm_add_mod_lib TARGET_NAME MOD_SUBDIR FLAGS_LIST)
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/fortran-orm/mod/${MOD_SUBDIR}>
   )
   target_compile_options(${TARGET_NAME} PRIVATE ${FLAGS_LIST})
-  target_link_libraries(${TARGET_NAME} PUBLIC fortran_orm_c)
+  target_link_libraries(${TARGET_NAME}
+    PUBLIC fortran_orm_c
+    PRIVATE fortran_orm_instrumentation
+  )
 endfunction()
 
 # 2. Pre-90 Fixed-Form Subroutine Libraries (FORTRAN II, III, IV, 66, 77)
@@ -276,6 +378,10 @@ fortran_orm_add_mod_lib(fortran_orm_f2018 f2018 "${FORTRAN_ORM_F2018_FLAGS}" for
 target_link_libraries(fortran_orm_f2018 PUBLIC fortran_orm_f2003)
 
 fortran_orm_add_mod_lib(fortran_orm_f2023 f2023 "${FORTRAN_ORM_F2023_FLAGS}" fortran/era/fortran2023/fortran_orm_f2023.f90)
+set_target_properties(fortran_orm_f2023 PROPERTIES Fortran_PREPROCESS ON)
+if(FORTRAN_ORM_HAS_F2023_F_C_STRING)
+  target_compile_definitions(fortran_orm_f2023 PRIVATE FORTRAN_ORM_HAS_F2023_F_C_STRING=1)
+endif()
 target_link_libraries(fortran_orm_f2023 PUBLIC fortran_orm_f2018)
 
 fortran_orm_add_mod_lib(fortran_orm_mod umbrella "${FORTRAN_ORM_F2023_FLAGS}" fortran/fortran_orm.f90)
@@ -290,13 +396,22 @@ if(FORTRAN_ORM_BUILD_TESTS)
   if(NOT _greatest_inc AND EXISTS "${CMAKE_BINARY_DIR}/_deps/greatest-src")
     set(_greatest_inc "${CMAKE_BINARY_DIR}/_deps/greatest-src")
   endif()
-  if(NOT _greatest_inc AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/../greatest")
+  if(NOT _greatest_inc AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/../greatest/greatest.h")
     set(_greatest_inc "${CMAKE_CURRENT_LIST_DIR}/../greatest")
+  endif()
+  if(NOT _greatest_inc)
+    FetchContent_Declare(
+      greatest
+      GIT_REPOSITORY https://github.com/SamuelMarks/greatest.git
+      GIT_TAG master
+    )
+    FetchContent_MakeAvailable(greatest)
+    set(_greatest_inc "${greatest_SOURCE_DIR}")
   endif()
 
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/c/test_fortran_orm.c")
     add_executable(test_fortran_orm_c tests/c/test_fortran_orm.c)
-    target_link_libraries(test_fortran_orm_c PRIVATE fortran_orm_c c-orm)
+    target_link_libraries(test_fortran_orm_c PRIVATE fortran_orm_c c-orm fortran_orm_instrumentation)
     target_include_directories(test_fortran_orm_c PRIVATE "${_greatest_inc}" "${CMAKE_CURRENT_SOURCE_DIR}/src")
     if(FORTRAN_ORM_HAS_CFI_HEADER)
       target_compile_definitions(test_fortran_orm_c PRIVATE FORTRAN_ORM_HAS_CFI_HEADER=1)
@@ -305,10 +420,7 @@ if(FORTRAN_ORM_BUILD_TESTS)
       endif()
     endif()
     target_compile_definitions(test_fortran_orm_c PRIVATE C_ORM_TEST_ALLOCATOR=1)
-    target_compile_options(test_fortran_orm_c PRIVATE ${FORTRAN_ORM_C_STRICT_OPTIONS} ${FORTRAN_ORM_INSTR_COMPILE_FLAGS})
-    if(FORTRAN_ORM_INSTR_C_LINK_FLAGS)
-      target_link_options(test_fortran_orm_c PRIVATE ${FORTRAN_ORM_INSTR_C_LINK_FLAGS})
-    endif()
+    target_compile_options(test_fortran_orm_c PRIVATE ${FORTRAN_ORM_C_STRICT_OPTIONS})
     add_test(NAME c89_unit_and_oom_suite COMMAND test_fortran_orm_c)
   endif()
 
@@ -320,7 +432,7 @@ if(FORTRAN_ORM_BUILD_TESTS)
       set_target_properties(${TEST_NAME} PROPERTIES Fortran_MODULE_DIRECTORY "${_tmod}")
       target_include_directories(${TEST_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include/fortran")
       target_compile_options(${TEST_NAME} PRIVATE ${FLAGS_LIST})
-      target_link_libraries(${TEST_NAME} PRIVATE ${LINK_LIBS})
+      target_link_libraries(${TEST_NAME} PRIVATE ${LINK_LIBS} fortran_orm_instrumentation)
       add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
     endif()
   endfunction()
@@ -328,6 +440,7 @@ if(FORTRAN_ORM_BUILD_TESTS)
   # Auto-generated cdd-c ISO_C_BINDING ABI struct size test across F2003..F2023
   fortran_orm_add_ftest(abi_layout_generated generated/fortran_orm_c_test.f90 "${FORTRAN_ORM_F2003_FLAGS}" "fortran_orm_gen")
   fortran_orm_add_ftest(era_00_fortran_i_deck fortran/era/fortran_i/cormf1.f  "${FORTRAN_ORM_FIXED_FLAGS}" "fortran_orm_c")
+  set_tests_properties(era_00_fortran_i_deck PROPERTIES PASS_REGULAR_EXPRESSION "^ *84 +3 +0")
 
   # All 12 Standard Era End-to-End Test Suites
   fortran_orm_add_ftest(era_01_fortran_i    tests/fortran/era_01_fortran_i.f      "${FORTRAN_ORM_FIXED_FLAGS}" "fortran_orm_c")
@@ -363,7 +476,7 @@ if(FORTRAN_ORM_BUILD_EXAMPLES)
       set_target_properties(${EX_NAME} PROPERTIES Fortran_MODULE_DIRECTORY "${_emod}")
       target_include_directories(${EX_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include/fortran")
       target_compile_options(${EX_NAME} PRIVATE ${FLAGS_LIST})
-      target_link_libraries(${EX_NAME} PRIVATE ${LINK_LIBS})
+      target_link_libraries(${EX_NAME} PRIVATE ${LINK_LIBS} fortran_orm_instrumentation)
       if(FORTRAN_ORM_BUILD_TESTS)
         add_test(NAME example_${EX_NAME} COMMAND ${EX_NAME})
       endif()
@@ -424,14 +537,13 @@ if(FORTRAN_ORM_BUILD_EXAMPLES)
   fortran_orm_add_example(fortran2023_carbon_flux_unit_of_work      examples/fortran2023_carbon_flux_unit_of_work.f90     "${FORTRAN_ORM_F2023_FLAGS}" "fortran_orm_mod")
 endif()
 
-# 6. Install & pkg-config
+# 6. Install, CMake Config Package & pkg-config
 install(TARGETS
   fortran_orm_c
   fortran_orm_f2 fortran_orm_f3 fortran_orm_f4 fortran_orm_f66 fortran_orm_f77
   fortran_orm_f90 fortran_orm_f95 fortran_orm_gen
   fortran_orm_f2003 fortran_orm_f2008 fortran_orm_f2018 fortran_orm_f2023
   fortran_orm_mod
-  EXPORT fortran-orm-targets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
   LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
   RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
@@ -442,6 +554,22 @@ install(DIRECTORY fortran/ DESTINATION "${CMAKE_INSTALL_DATADIR}/fortran-orm/for
 install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mod/"
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/fortran-orm/mod"
   FILES_MATCHING PATTERN "*.mod" PATTERN "*.smod"
+)
+
+configure_package_config_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/fortran-orm-config.cmake.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/fortran-orm-config.cmake"
+  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/fortran-orm"
+)
+write_basic_package_version_file(
+  "${CMAKE_CURRENT_BINARY_DIR}/fortran-orm-config-version.cmake"
+  VERSION "${PROJECT_VERSION}"
+  COMPATIBILITY SameMajorVersion
+)
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/fortran-orm-config.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/fortran-orm-config-version.cmake"
+  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/fortran-orm"
 )
 
 set(FORTRAN_ORM_PC_FILE "${CMAKE_CURRENT_BINARY_DIR}/fortran-orm.pc")

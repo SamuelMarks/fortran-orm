@@ -1,4 +1,6 @@
 C @file cormf2.f
+C @module cormf2
+C @class CORMCM Shared FORTRAN II diagnostic state (LASTEC, LASTDB, LASTST).
 C @brief 1958 IBM FORTRAN II subroutine & COMMON library for fortran-orm.
 C
 C Uses strict 1958 FORTRAN II features only: fixed-form columns 1-72,

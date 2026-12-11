@@ -1,4 +1,5 @@
 !> @file fortran2018_3d_heat_tensor_cfi.f90
+!> @module heat3d_f2018_mod
 !> @brief ISO/IEC 1539-1:2018 Fortran 2018 3D anisotropic heat-diffusion brick
 !> persisted & sliced via TS 29113 `CFI_cdesc_t` and `SELECT RANK`.
 !>

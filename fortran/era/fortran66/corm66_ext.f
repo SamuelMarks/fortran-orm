@@ -1,4 +1,5 @@
 C @file corm66_ext.f
+C @module corm66_ext
 C @brief Extended strict ANSI X3.9-1966 FORTRAN 66 ORM abstractions:
 C packed A4 Hollerith entry points, rowid & scalar aggregate queries,
 C 1-trip-safe 1D INTEGER/DOUBLE PRECISION vector persistence, persistent
@@ -139,7 +140,7 @@ C @param IERR Receives 0 on success or error code.
       IF (IERR .EQ. 0 .AND. IHAS .NE. 0)
      1 CALL C6COLI(IST, 1, IVAL, IERR)
       CALL C6FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -161,7 +162,7 @@ C @param IERR Receives 0 on success or error code.
       IF (IERR .EQ. 0 .AND. IHAS .NE. 0)
      1 CALL C6COLD(IST, 1, DVAL, IERR)
       CALL C6FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -186,7 +187,7 @@ C @param IERR Receives 0 on success or error code.
       CALL C6BIND(IST, 1, DVEC(K), IERR)
       IF (IERR .EQ. 0) CALL C6STEP(IST, IHAS, IERR)
       CALL C6FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       IF (IERR .NE. 0) GO TO 50
    30 CONTINUE
       CALL C6TXCM(IDB, IERR)
@@ -220,7 +221,7 @@ C @param IERR Receives 0 on success or 34 on overflow.
       GO TO 40
    35 IERR = 34
    40 CALL C6FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -251,12 +252,11 @@ C "INSERT INTO L6 VALUES(?,?)" (26 chars)
       IF (IERR .NE. 0) RETURN
       DO 30 K = 1, N
       CALL C6PREP(IDB, IINS, 26, IST, IERR)
-      IF (IERR .NE. 0) GO TO 50
       CALL C6BIND(IST, 1, XVEC(K), IERR)
-      IF (IERR .EQ. 0) CALL C6BIND(IST, 2, YVEC(K), IERR)
-      IF (IERR .EQ. 0) CALL C6STEP(IST, IHAS, IERR)
+      CALL C6BIND(IST, 2, YVEC(K), IERR)
+      CALL C6STEP(IST, IHAS, IERR)
       CALL C6FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       IF (IERR .NE. 0) GO TO 50
    30 CONTINUE
       CALL C6TXCM(IDB, IERR)
@@ -289,8 +289,7 @@ C "SELECT X,Y FROM L6 ORDER BY X" (29) -> "SELECT X,Y FROM L6" (18)
    10 CALL C6STEP(IST, IHAS, IERR)
       IF (IERR .NE. 0 .OR. IHAS .EQ. 0) GO TO 40
       CALL C6COLD(IST, 1, XC, IERR)
-      IF (IERR .EQ. 0) CALL C6COLD(IST, 2, YC, IERR)
-      IF (IERR .NE. 0) GO TO 40
+      CALL C6COLD(IST, 2, YC, IERR)
       NREAD = NREAD + 1
       IF (NREAD .EQ. 1) YOUT = YC
       IF (NREAD .EQ. 1 .AND. XQ .LE. XC) GO TO 40
@@ -303,7 +302,7 @@ C "SELECT X,Y FROM L6 ORDER BY X" (29) -> "SELECT X,Y FROM L6" (18)
       IF (DABS(DX) .GT. 1.0D-15)
      1 YOUT = YP + (XQ - XP) * (YC - YP) / DX
    40 CALL C6FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       IF (IERR .EQ. 0 .AND. NREAD .EQ. 0) IERR = 7
       RETURN
       END

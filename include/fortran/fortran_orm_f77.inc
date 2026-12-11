@@ -1,4 +1,5 @@
 C @file fortran_orm_f77.inc
+C @module fortran_orm_f77_inc
 C @brief ANSI X3.9-1978 FORTRAN 77 6-character PARAMETER constants.
 C
 C Every symbolic constant is strictly <= 6 uppercase characters with

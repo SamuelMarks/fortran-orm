@@ -5,7 +5,7 @@ C aggregate, 1D vector, and 2D matrix Frobenius norm/scaling test suite.
       INTEGER IHURL(8), IHDDL(20), IHINS(26), IHSEL(18)
       INTEGER IAURL(8), IADDL(22), IAINS(30), IASEL(22)
       INTEGER IVDDL(18), IVINS(24), IVSEL(16), IBAD(7)
-      INTEGER ISUMQ(19), ITAG(4), IOUT(8)
+      INTEGER ISUMQ(19), ITAG(4), IOUT(8), IOVF(32), IEMP(18)
       INTEGER IDB, IDBA, IST, NOUT, ILEN, IV
       DOUBLE PRECISION DMAT(4, 2), DOUT(4, 2), DERR, DNRM, DSUM
       DOUBLE PRECISION DVEC(3), DQRY(3), DV, DF4NRM, DF4SUM
@@ -37,11 +37,16 @@ C Let's size IADDL: "CREATE TABLE R(K,D,L,S)" is 23 chars -> use R(I,D,L)
      1            79,77,32/
       DATA IBAD /66, 65, 68, 32, 83, 81, 76/
       DATA ITAG /70, 73, 86, 52/
+      DATA IOVF /83,69,76,69,67,84,32,65,66,83,40,45,57,50,50,51,
+     1           51,55,50,48,51,54,56,53,52,55,55,53,56,48,56,41/
+      DATA IEMP /83,69,76,69,67,84,32,49,32,87,72,69,82,69,32,49,
+     1           61,48/
 C 1. Packed A4 Hollerith + 2D matrix + F4MSCL + DF4NRM + LF4LIV
       IF (LF4LIV(0)) STOP 1
       IDB = 0
       CALL F4OPEN(IHURL, 8, IDB, LOK)
-      IF (.NOT. LOK .OR. .NOT. LF4LIV(IDB)) STOP 1
+      IF (.NOT. LOK) STOP 1
+      IF (.NOT. LF4LIV(IDB)) STOP 1
       CALL F4EXEC(IDB, IHDDL, 20, LOK)
       IF (.NOT. LOK) STOP 1
       CALL F4TXBG(IDB, LOK)
@@ -183,6 +188,13 @@ C Restore "INSERT INTO R VALUES(?,?,?,?)" (29 chars)
       IF (.NOT. LOK) STOP 1
       IASEL(8) = 83
       CALL F4QRYD(IDBA, IASEL, 21, DQRY, 3, NOUT, LOK)
+      IF (LOK) STOP 1
+      IVSEL(8) = 49
+      CALL F4VECD(IDBA, IVSEL, 8, DVEC, 1, LOK)
+      IF (LOK) STOP 1
+      DSUM = DF4SUM(IDBA, IEMP, 18, LOK)
+      IF (.NOT. LOK .OR. DABS(DSUM) .GT. 1.0D-12) STOP 1
+      DSUM = DF4SUM(IDBA, IOVF, 32, LOK)
       IF (LOK) STOP 1
       CALL F4CLOS(IDBA, LOK)
       IF (.NOT. LOK .OR. IADDL(1) * ISUMQ(1) .LE. 0) STOP 1

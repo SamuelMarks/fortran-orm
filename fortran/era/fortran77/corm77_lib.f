@@ -1,4 +1,5 @@
 C @file corm77_lib.f
+C @module corm77_lib
 C @brief Strict ANSI X3.9-1978 FORTRAN 77 CHARACTER*(*) ORM library.
 C
 C Conforms strictly to ANSI X3.9-1978: fixed-form columns 1-72,

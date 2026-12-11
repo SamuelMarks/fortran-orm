@@ -32,30 +32,45 @@ MODULE fortran_orm_f90_orm
   !> @type corm_query_f90_t
   !> @brief Pure ISO Fortran 90 fluent SELECT SQL query builder state.
   TYPE, PUBLIC :: corm_query_f90_t
+    !> @brief Target SQL table name.
     CHARACTER(LEN=64) :: table_name
+    !> @brief Comma-separated SELECT projection list.
     CHARACTER(LEN=128) :: select_cols
+    !> @brief Accumulated JOIN clauses.
     CHARACTER(LEN=256) :: join_clause
+    !> @brief Accumulated WHERE predicate expression.
     CHARACTER(LEN=256) :: where_clause
+    !> @brief Optional GROUP BY column list.
     CHARACTER(LEN=128) :: group_clause
+    !> @brief Optional HAVING filter expression.
     CHARACTER(LEN=128) :: having_clause
+    !> @brief Optional ORDER BY specification.
     CHARACTER(LEN=128) :: order_clause
+    !> @brief Whether SELECT DISTINCT is enabled.
     LOGICAL :: is_distinct
+    !> @brief Count of conjunctive WHERE predicates appended.
     INTEGER :: where_count
+    !> @brief Maximum row limit (`0` when unset).
     INTEGER :: limit_rows
+    !> @brief Starting row offset (`0` when unset).
     INTEGER :: offset_rows
   END TYPE corm_query_f90_t
 
   !> @type corm_kv_f90_t
   !> @brief Persistent ISO Fortran 90 Key-Value configuration repository.
   TYPE, PUBLIC :: corm_kv_f90_t
+    !> @brief Bound Fortran 90 database handle.
     TYPE(corm_db_f90) :: db
+    !> @brief Backing SQLite/SQL table name.
     CHARACTER(LEN=48) :: table_name
   END TYPE corm_kv_f90_t
 
   !> @type corm_ts_f90_t
   !> @brief Checkpointed ISO Fortran 90 scientific time-series table handle.
   TYPE, PUBLIC :: corm_ts_f90_t
+    !> @brief Bound Fortran 90 database handle.
     TYPE(corm_db_f90) :: db
+    !> @brief Backing time-series SQL table name.
     CHARACTER(LEN=48) :: table_name
   END TYPE corm_ts_f90_t
 
@@ -307,35 +322,31 @@ CONTAINS
     LOGICAL :: has_row
     INTEGER :: n, k, rc, f_rc, sp_rc
     n = SIZE(vec, 1)
-    IF (n <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_OK
-      RETURN
-    END IF
-    CALL corm_f90_savepoint(db, "f90_vi32", rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      CALL corm_f90_rollback_sp(db, "f90_vi32", sp_rc)
-      CALL corm_f90_release_sp(db, "f90_vi32", sp_rc)
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    DO k = 1, n
-      CALL corm_f90_bind(stmt, 1, vec(k), rc)
-      IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-      IF (rc == CORM_F90_OK) CALL corm_f90_reset(stmt, rc)
-      IF (rc /= CORM_F90_OK) EXIT
-    END DO
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
-    IF (rc == CORM_F90_OK) THEN
-      CALL corm_f90_release_sp(db, "f90_vi32", rc)
-    ELSE
-      CALL corm_f90_rollback_sp(db, "f90_vi32", sp_rc)
-      CALL corm_f90_release_sp(db, "f90_vi32", sp_rc)
+    rc = CORM_F90_OK
+    IF (n > 0) THEN
+      CALL corm_f90_savepoint(db, "f90_vi32", rc)
+      IF (rc == CORM_F90_OK) THEN
+        CALL corm_f90_prepare(db, sql, stmt, rc)
+        IF (rc /= CORM_F90_OK) THEN
+          CALL corm_f90_rollback_sp(db, "f90_vi32", sp_rc)
+          CALL corm_f90_release_sp(db, "f90_vi32", sp_rc)
+        ELSE
+          DO k = 1, n
+            CALL corm_f90_bind(stmt, 1, vec(k), rc)
+            IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
+            IF (rc == CORM_F90_OK) CALL corm_f90_reset(stmt, rc)
+            IF (rc /= CORM_F90_OK) EXIT
+          END DO
+          CALL corm_f90_finalize(stmt, f_rc)
+          rc = MAX(rc, f_rc)
+          IF (rc == CORM_F90_OK) THEN
+            CALL corm_f90_release_sp(db, "f90_vi32", rc)
+          ELSE
+            CALL corm_f90_rollback_sp(db, "f90_vi32", sp_rc)
+            CALL corm_f90_release_sp(db, "f90_vi32", sp_rc)
+          END IF
+        END IF
+      END IF
     END IF
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_insert_vec_i32
@@ -354,35 +365,31 @@ CONTAINS
     LOGICAL :: has_row
     INTEGER :: n, k, rc, f_rc, sp_rc
     n = SIZE(vec, 1)
-    IF (n <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_OK
-      RETURN
-    END IF
-    CALL corm_f90_savepoint(db, "f90_vf64", rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      CALL corm_f90_rollback_sp(db, "f90_vf64", sp_rc)
-      CALL corm_f90_release_sp(db, "f90_vf64", sp_rc)
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    DO k = 1, n
-      CALL corm_f90_bind(stmt, 1, vec(k), rc)
-      IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-      IF (rc == CORM_F90_OK) CALL corm_f90_reset(stmt, rc)
-      IF (rc /= CORM_F90_OK) EXIT
-    END DO
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
-    IF (rc == CORM_F90_OK) THEN
-      CALL corm_f90_release_sp(db, "f90_vf64", rc)
-    ELSE
-      CALL corm_f90_rollback_sp(db, "f90_vf64", sp_rc)
-      CALL corm_f90_release_sp(db, "f90_vf64", sp_rc)
+    rc = CORM_F90_OK
+    IF (n > 0) THEN
+      CALL corm_f90_savepoint(db, "f90_vf64", rc)
+      IF (rc == CORM_F90_OK) THEN
+        CALL corm_f90_prepare(db, sql, stmt, rc)
+        IF (rc /= CORM_F90_OK) THEN
+          CALL corm_f90_rollback_sp(db, "f90_vf64", sp_rc)
+          CALL corm_f90_release_sp(db, "f90_vf64", sp_rc)
+        ELSE
+          DO k = 1, n
+            CALL corm_f90_bind(stmt, 1, vec(k), rc)
+            IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
+            IF (rc == CORM_F90_OK) CALL corm_f90_reset(stmt, rc)
+            IF (rc /= CORM_F90_OK) EXIT
+          END DO
+          CALL corm_f90_finalize(stmt, f_rc)
+          rc = MAX(rc, f_rc)
+          IF (rc == CORM_F90_OK) THEN
+            CALL corm_f90_release_sp(db, "f90_vf64", rc)
+          ELSE
+            CALL corm_f90_rollback_sp(db, "f90_vf64", sp_rc)
+            CALL corm_f90_release_sp(db, "f90_vf64", sp_rc)
+          END IF
+        END IF
+      END IF
     END IF
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_insert_vec_f64
@@ -406,23 +413,20 @@ CONTAINS
     out_count = 0
     cap = SIZE(out_vec, 1)
     CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      DO
+        CALL corm_f90_step(stmt, has_row, rc)
+        IF (rc /= CORM_F90_OK .OR. .NOT. has_row) EXIT
+        IF (out_count >= cap) THEN
+          rc = CORM_F90_ERR_BUF
+          EXIT
+        END IF
+        out_count = out_count + 1
+        CALL corm_f90_col(stmt, 1, out_vec(out_count), rc)
+      END DO
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    DO
-      CALL corm_f90_step(stmt, has_row, rc)
-      IF (rc /= CORM_F90_OK .OR. .NOT. has_row) EXIT
-      IF (out_count >= cap) THEN
-        rc = CORM_F90_ERR_BUF
-        EXIT
-      END IF
-      out_count = out_count + 1
-      CALL corm_f90_col(stmt, 1, out_vec(out_count), rc)
-      IF (rc /= CORM_F90_OK) EXIT
-    END DO
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_query_vec_i32
 
@@ -445,23 +449,20 @@ CONTAINS
     out_count = 0
     cap = SIZE(out_vec, 1)
     CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      DO
+        CALL corm_f90_step(stmt, has_row, rc)
+        IF (rc /= CORM_F90_OK .OR. .NOT. has_row) EXIT
+        IF (out_count >= cap) THEN
+          rc = CORM_F90_ERR_BUF
+          EXIT
+        END IF
+        out_count = out_count + 1
+        CALL corm_f90_col(stmt, 1, out_vec(out_count), rc)
+      END DO
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    DO
-      CALL corm_f90_step(stmt, has_row, rc)
-      IF (rc /= CORM_F90_OK .OR. .NOT. has_row) EXIT
-      IF (out_count >= cap) THEN
-        rc = CORM_F90_ERR_BUF
-        EXIT
-      END IF
-      out_count = out_count + 1
-      CALL corm_f90_col(stmt, 1, out_vec(out_count), rc)
-      IF (rc /= CORM_F90_OK) EXIT
-    END DO
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_query_vec_f64
 
@@ -482,19 +483,17 @@ CONTAINS
     INTEGER :: rc, f_rc
     out_val = default_val
     CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_step(stmt, has_row, rc)
-    IF (rc == CORM_F90_OK .AND. has_row) THEN
-      CALL corm_f90_col_is_null(stmt, 1, is_null, rc)
-      IF (rc == CORM_F90_OK .AND. .NOT. is_null) THEN
-        CALL corm_f90_col(stmt, 1, out_val, rc)
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_step(stmt, has_row, rc)
+      IF (rc == CORM_F90_OK .AND. has_row) THEN
+        CALL corm_f90_col_is_null(stmt, 1, is_null, rc)
+        IF (.NOT. is_null) THEN
+          CALL corm_f90_col(stmt, 1, out_val, rc)
+        END IF
       END IF
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_scalar_i32
 
@@ -515,19 +514,17 @@ CONTAINS
     INTEGER :: rc, f_rc
     out_val = default_val
     CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_step(stmt, has_row, rc)
-    IF (rc == CORM_F90_OK .AND. has_row) THEN
-      CALL corm_f90_col_is_null(stmt, 1, is_null, rc)
-      IF (rc == CORM_F90_OK .AND. .NOT. is_null) THEN
-        CALL corm_f90_col(stmt, 1, out_val, rc)
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_step(stmt, has_row, rc)
+      IF (rc == CORM_F90_OK .AND. has_row) THEN
+        CALL corm_f90_col_is_null(stmt, 1, is_null, rc)
+        IF (.NOT. is_null) THEN
+          CALL corm_f90_col(stmt, 1, out_val, rc)
+        END IF
       END IF
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_scalar_f64
 
@@ -550,19 +547,17 @@ CONTAINS
     out_str = default_val
     out_len = LEN_TRIM(default_val)
     CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_step(stmt, has_row, rc)
-    IF (rc == CORM_F90_OK .AND. has_row) THEN
-      CALL corm_f90_col_is_null(stmt, 1, is_null, rc)
-      IF (rc == CORM_F90_OK .AND. .NOT. is_null) THEN
-        CALL corm_f90_col(stmt, 1, out_str, out_len, rc)
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_step(stmt, has_row, rc)
+      IF (rc == CORM_F90_OK .AND. has_row) THEN
+        CALL corm_f90_col_is_null(stmt, 1, is_null, rc)
+        IF (.NOT. is_null) THEN
+          CALL corm_f90_col(stmt, 1, out_str, out_len, rc)
+        END IF
       END IF
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_scalar_str
 
@@ -583,15 +578,17 @@ CONTAINS
     nrows = 0
     lt = LEN_TRIM(table_name)
     IF (lt <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_ERR_VAL
-      RETURN
+      rc = CORM_F90_ERR_VAL
+    ELSE
+      sql = "SELECT COUNT(*) FROM " // table_name(1:lt)
+      IF (PRESENT(where_sql)) THEN
+        lw = LEN_TRIM(where_sql)
+        IF (lw > 0) THEN
+          sql = TRIM(sql) // " WHERE " // where_sql(1:lw)
+        END IF
+      END IF
+      CALL corm_f90_scalar_i32(db, sql, 0, nrows, rc)
     END IF
-    sql = "SELECT COUNT(*) FROM " // table_name(1:lt)
-    IF (PRESENT(where_sql)) THEN
-      lw = LEN_TRIM(where_sql)
-      IF (lw > 0) sql = TRIM(sql) // " WHERE " // where_sql(1:lw)
-    END IF
-    CALL corm_f90_scalar_i32(db, sql, 0, nrows, rc)
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_count
 
@@ -616,20 +613,18 @@ CONTAINS
     lt = LEN_TRIM(table_name)
     lc = LEN_TRIM(pk_col)
     IF (lt <= 0 .OR. lc <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_ERR_VAL
-      RETURN
+      rc = CORM_F90_ERR_VAL
+    ELSE
+      sql = "SELECT 1 FROM " // table_name(1:lt) // " WHERE " // &
+            pk_col(1:lc) // " = ?"
+      CALL corm_f90_prepare(db, sql, stmt, rc)
+      IF (rc == CORM_F90_OK) THEN
+        CALL corm_f90_bind(stmt, 1, id_val, rc)
+        CALL corm_f90_step(stmt, exists_flag, rc)
+        CALL corm_f90_finalize(stmt, f_rc)
+        rc = MAX(rc, f_rc)
+      END IF
     END IF
-    sql = "SELECT 1 FROM " // table_name(1:lt) // " WHERE " // &
-          pk_col(1:lc) // " = ?"
-    CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_bind(stmt, 1, id_val, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, exists_flag, rc)
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_exists_i32
 
@@ -651,20 +646,18 @@ CONTAINS
     lt = LEN_TRIM(table_name)
     lc = LEN_TRIM(pk_col)
     IF (lt <= 0 .OR. lc <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_ERR_VAL
-      RETURN
+      rc = CORM_F90_ERR_VAL
+    ELSE
+      sql = "DELETE FROM " // table_name(1:lt) // " WHERE " // &
+            pk_col(1:lc) // " = ?"
+      CALL corm_f90_prepare(db, sql, stmt, rc)
+      IF (rc == CORM_F90_OK) THEN
+        CALL corm_f90_bind(stmt, 1, id_val, rc)
+        CALL corm_f90_step(stmt, has_row, rc)
+        CALL corm_f90_finalize(stmt, f_rc)
+        rc = MAX(rc, f_rc)
+      END IF
     END IF
-    sql = "DELETE FROM " // table_name(1:lt) // " WHERE " // &
-          pk_col(1:lc) // " = ?"
-    CALL corm_f90_prepare(db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
-    END IF
-    CALL corm_f90_bind(stmt, 1, id_val, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_delete_i32
 
@@ -679,7 +672,9 @@ CONTAINS
     q%table_name = table_name
     q%select_cols = "*"
     IF (PRESENT(cols)) THEN
-      IF (LEN_TRIM(cols) > 0) q%select_cols = cols
+      IF (LEN_TRIM(cols) > 0) THEN
+        q%select_cols = cols
+      END IF
     END IF
     q%join_clause = " "
     q%where_clause = " "
@@ -787,7 +782,9 @@ CONTAINS
     CHARACTER(LEN=*), INTENT(IN) :: group_cols
     CHARACTER(LEN=*), INTENT(IN), OPTIONAL :: having_expr
     q%group_clause = group_cols
-    IF (PRESENT(having_expr)) q%having_clause = having_expr
+    IF (PRESENT(having_expr)) THEN
+      q%having_clause = having_expr
+    END IF
   END SUBROUTINE corm_f90_q_group_by
 
   !> @brief Configures `ORDER BY` direction on fluent query builder `q`.
@@ -892,12 +889,12 @@ CONTAINS
     kv%table_name = table_name
     lt = LEN_TRIM(table_name)
     IF (lt <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_ERR_VAL
-      RETURN
+      rc = CORM_F90_ERR_VAL
+    ELSE
+      ddl = "CREATE TABLE IF NOT EXISTS " // table_name(1:lt) // &
+            "(k TEXT PRIMARY KEY, v TEXT)"
+      CALL corm_f90_exec(db, ddl, rc)
     END IF
-    ddl = "CREATE TABLE IF NOT EXISTS " // table_name(1:lt) // &
-          "(k TEXT PRIMARY KEY, v TEXT)"
-    CALL corm_f90_exec(db, ddl, rc)
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_kv_init
 
@@ -916,15 +913,13 @@ CONTAINS
     INTEGER :: rc, f_rc
     sql = "INSERT OR REPLACE INTO " // TRIM(kv%table_name) // " VALUES(?,?)"
     CALL corm_f90_prepare(kv%db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_bind(stmt, 1, key, rc)
+      CALL corm_f90_bind(stmt, 2, val, rc)
+      CALL corm_f90_step(stmt, has_row, rc)
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_bind(stmt, 1, key, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_bind(stmt, 2, val, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_kv_put
 
@@ -950,17 +945,15 @@ CONTAINS
     found = .FALSE.
     sql = "SELECT v FROM " // TRIM(kv%table_name) // " WHERE k = ?"
     CALL corm_f90_prepare(kv%db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_bind(stmt, 1, key, rc)
+      CALL corm_f90_step(stmt, found, rc)
+      IF (rc == CORM_F90_OK .AND. found) THEN
+        CALL corm_f90_col(stmt, 1, out_val, out_len, rc)
+      END IF
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_bind(stmt, 1, key, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, found, rc)
-    IF (rc == CORM_F90_OK .AND. found) THEN
-      CALL corm_f90_col(stmt, 1, out_val, out_len, rc)
-    END IF
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_kv_get
 
@@ -978,14 +971,12 @@ CONTAINS
     INTEGER :: rc, f_rc
     sql = "DELETE FROM " // TRIM(kv%table_name) // " WHERE k = ?"
     CALL corm_f90_prepare(kv%db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_bind(stmt, 1, key, rc)
+      CALL corm_f90_step(stmt, has_row, rc)
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_bind(stmt, 1, key, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_kv_delete
 
@@ -1005,12 +996,12 @@ CONTAINS
     ts%table_name = table_name
     lt = LEN_TRIM(table_name)
     IF (lt <= 0) THEN
-      IF (PRESENT(ierr)) ierr = CORM_F90_ERR_VAL
-      RETURN
+      rc = CORM_F90_ERR_VAL
+    ELSE
+      ddl = "CREATE TABLE IF NOT EXISTS " // table_name(1:lt) // &
+            "(step_no INT PRIMARY KEY, t_sim REAL, val REAL, tag TEXT)"
+      CALL corm_f90_exec(db, ddl, rc)
     END IF
-    ddl = "CREATE TABLE IF NOT EXISTS " // table_name(1:lt) // &
-          "(step_no INT PRIMARY KEY, t_sim REAL, val REAL, tag TEXT)"
-    CALL corm_f90_exec(db, ddl, rc)
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_ts_init
 
@@ -1034,17 +1025,15 @@ CONTAINS
     sql = "INSERT OR REPLACE INTO " // TRIM(ts%table_name) // &
           " VALUES(?,?,?,?)"
     CALL corm_f90_prepare(ts%db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_bind(stmt, 1, step_no, rc)
+      CALL corm_f90_bind(stmt, 2, t_sim, rc)
+      CALL corm_f90_bind(stmt, 3, val, rc)
+      CALL corm_f90_bind(stmt, 4, tag, rc)
+      CALL corm_f90_step(stmt, has_row, rc)
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_bind(stmt, 1, step_no, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_bind(stmt, 2, t_sim, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_bind(stmt, 3, val, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_bind(stmt, 4, tag, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_ts_append
 
@@ -1071,18 +1060,16 @@ CONTAINS
     sql = "SELECT step_no, t_sim, val FROM " // TRIM(ts%table_name) // &
           " ORDER BY step_no DESC LIMIT 1"
     CALL corm_f90_prepare(ts%db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_step(stmt, found, rc)
+      IF (rc == CORM_F90_OK .AND. found) THEN
+        CALL corm_f90_col(stmt, 1, step_no, rc)
+        CALL corm_f90_col(stmt, 2, t_sim, rc)
+        CALL corm_f90_col(stmt, 3, val, rc)
+      END IF
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_step(stmt, found, rc)
-    IF (rc == CORM_F90_OK .AND. found) THEN
-      CALL corm_f90_col(stmt, 1, step_no, rc)
-      IF (rc == CORM_F90_OK) CALL corm_f90_col(stmt, 2, t_sim, rc)
-      IF (rc == CORM_F90_OK) CALL corm_f90_col(stmt, 3, val, rc)
-    END IF
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_ts_latest
 
@@ -1115,14 +1102,12 @@ CONTAINS
     INTEGER :: rc, f_rc
     sql = "DELETE FROM " // TRIM(ts%table_name) // " WHERE step_no > ?"
     CALL corm_f90_prepare(ts%db, sql, stmt, rc)
-    IF (rc /= CORM_F90_OK) THEN
-      IF (PRESENT(ierr)) ierr = rc
-      RETURN
+    IF (rc == CORM_F90_OK) THEN
+      CALL corm_f90_bind(stmt, 1, keep_step, rc)
+      CALL corm_f90_step(stmt, has_row, rc)
+      CALL corm_f90_finalize(stmt, f_rc)
+      rc = MAX(rc, f_rc)
     END IF
-    CALL corm_f90_bind(stmt, 1, keep_step, rc)
-    IF (rc == CORM_F90_OK) CALL corm_f90_step(stmt, has_row, rc)
-    CALL corm_f90_finalize(stmt, f_rc)
-    IF (rc == CORM_F90_OK) rc = f_rc
     IF (PRESENT(ierr)) ierr = rc
   END SUBROUTINE corm_f90_ts_prune_after
 

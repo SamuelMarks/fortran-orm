@@ -9,7 +9,7 @@ C 2D matrices, persistent (X,Y) interpolation tables, and A1 codecs.
       INTEGER ITXT(3), IOUT(8), IDIG(6)
       INTEGER IDB, IDBA, IST, IERR, IHAS, IV, ILEN, NOUT, IRWID, IC6ALN
       DOUBLE PRECISION DV, DMAT(2, 2), MQ(2, 2), DVEC(3), DQRY(3)
-      DOUBLE PRECISION XLUT(3), YLUT(3), YINT
+      DOUBLE PRECISION XLUT(3), YLUT(3), XDUP(2), YINT
       DATA IURL /58, 109, 101, 109, 111, 114, 121, 58/
       DATA IDDL /67,82,69,65,84,69,32,84,65,66,76,69,32,84,54,40,
      1           73,44,68,44,83,41/
@@ -144,6 +144,22 @@ C Lookup & linear interpolation table L6
       ISEL(8) = 83
       CALL C6QRYD(IDB, ISEL, 20, DQRY, 3, NOUT, IERR)
       IF (IERR .EQ. 0) STOP 1
+      IVSEL(8) = 49
+      CALL C6VECD(IDB, IVSEL, 8, DVEC, 1, IERR)
+      IF (IERR .EQ. 0) STOP 1
+      IVSEL(8) = 88
+      CALL C6TXBG(IDB, IERR)
+      IF (IERR .NE. 0) STOP 1
+      CALL C6KVIN(IDB, XLUT, YLUT, 1, IERR)
+      IF (IERR .EQ. 0) STOP 1
+      CALL C6TXRB(IDB, IERR)
+      IF (IERR .NE. 0) STOP 1
+      XDUP(1) = 0.0D0
+      XDUP(2) = 1.0D-16
+      CALL C6KVIN(IDB, XDUP, YLUT, 2, IERR)
+      IF (IERR .NE. 0) STOP 1
+      CALL C6KVIT(IDB, 0.5D-16, YINT, IERR)
+      IF (IERR .NE. 0) STOP 1
       CALL C6EXEC(IDB, ITRG, 73, IERR)
       IF (IERR .NE. 0) STOP 1
       CALL C6KVIN(IDB, XLUT, YLUT, 3, IERR)

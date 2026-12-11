@@ -33,8 +33,11 @@ MODULE fortran_orm_f2008
   !> @type orm_checkpoint_f2008_t
   !> @brief Multi-step Fortran 2008 scientific field checkpoint descriptor.
   TYPE, PUBLIC :: orm_checkpoint_f2008_t
+    !> @brief Table-name prefix for `<prefix>_meta` and `<prefix>_data`.
     CHARACTER(LEN=48) :: prefix = "ckpt"
+    !> @brief Number of persisted REAL64 field columns (`1..8`).
     INTEGER(INT32) :: n_cols = 1_INT32
+    !> @brief `.TRUE.` after `corm_f2008_ckpt_init` creates backing tables.
     LOGICAL :: initialized = .FALSE.
   END TYPE orm_checkpoint_f2008_t
 

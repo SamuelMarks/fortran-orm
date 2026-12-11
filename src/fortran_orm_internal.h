@@ -247,7 +247,7 @@ fortran_orm_a4_to_cstr(const fortran_orm_i32_t *a4_words,
 
 /**
  * @brief Copies a NUL-terminated C string into a packed `A4` Hollerith
- * `INTEGER*4` buffer (blank-padded with `' '` up to `byte_cap`).
+ * `INTEGER*4` buffer (blank-padded with ``' '`` up to `byte_cap`).
  *
  * @param[in] cstr Source NUL-terminated C string.
  * @param[out] out_words Destination `INTEGER*4` buffer.

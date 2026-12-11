@@ -6,7 +6,7 @@ PROGRAM era_10_fortran_2008
   USE fortran_orm_f2008
   IMPLICIT NONE
 
-  TYPE(orm_db_t) :: db
+  TYPE(orm_db_t) :: db, closed_db
   TYPE(orm_checkpoint_f2008_t) :: ckpt, bad_ckpt
   INTEGER(INT32), DIMENSION(4), TARGET :: vi32_in, vi32_out
   INTEGER(INT64), DIMENSION(4), TARGET :: vi64_in, vi64_out
@@ -144,6 +144,21 @@ PROGRAM era_10_fortran_2008
   rc = db%exec("DROP TABLE poisson08_data")
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2008_ckpt_save(ckpt, db, 20_INT32, 0.75_REAL64, ck_in, l2_step2)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2008_ckpt_init(ckpt, db, "poisson08", 2_INT32)
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = db%exec("DROP TABLE poisson08_meta")
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2008_ckpt_save(ckpt, db, 21_INT32, 0.80_REAL64, ck_in, l2_step2)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+
+  rc = corm_f2008_ckpt_init(bad_ckpt, closed_db, "closed08", 2_INT32)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2008_ckpt_save(ckpt, closed_db, 10_INT32, 0.25_REAL64, &
+                            ck_in, l2_step2)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2008_ckpt_load(ckpt, closed_db, 10_INT32, restored_time, &
+                            ck_out, n_rows)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
 
   rc = db%close()

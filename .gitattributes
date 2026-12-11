@@ -8,8 +8,13 @@
 *.f90 text eol=lf
 *.f95 text eol=lf
 *.inc text eol=lf linguist-language=Fortran
+generated/** linguist-generated=true
+ffi/*.json text eol=lf linguist-generated=true
 *.cmake text eol=lf
+*.cmake.in text eol=lf
+*.pc.in text eol=lf
 CMakeLists.txt text eol=lf
+Doxyfile text eol=lf
 *.sh text eol=lf
 *.py text eol=lf
 *.md text eol=lf

@@ -1,4 +1,5 @@
 !> @file fortran90_finite_element_beam.f90
+!> @module fem_beam_f90_mod
 !> @brief ISO/IEC 1539:1991 Fortran 90 Euler-Bernoulli finite-element
 !> cantilever beam solver with fluent SQL queries, KV metadata, & savepoints.
 !>

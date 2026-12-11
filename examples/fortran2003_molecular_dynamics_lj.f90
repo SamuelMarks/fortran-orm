@@ -1,4 +1,5 @@
 !> @file fortran2003_molecular_dynamics_lj.f90
+!> @module md_lj_f2003_mod
 !> @brief ISO/IEC 1539-1:2004 Fortran 2003 Velocity-Verlet Lennard-Jones 12-6
 !> noble-gas nanocluster dynamics with polymorphic `orm_model_base_t` & RAII.
 !>
@@ -16,21 +17,32 @@ MODULE md_lj_f2003_mod
   !> @type lj_atom_pod_t
   !> @brief Interoperable C struct backing `lj_atom_model_t` (56 bytes).
   TYPE, BIND(C), PUBLIC :: lj_atom_pod_t
+    !> @brief Primary-key atom index.
     INTEGER(C_INT32_T) :: id
+    !> @brief Nuclear atomic number Z.
     INTEGER(C_INT32_T) :: atomic_z
+    !> @brief Cartesian position X coordinate.
     REAL(C_DOUBLE) :: rx
+    !> @brief Cartesian position Y coordinate.
     REAL(C_DOUBLE) :: ry
+    !> @brief Cartesian position Z coordinate.
     REAL(C_DOUBLE) :: rz
+    !> @brief Cartesian velocity X component.
     REAL(C_DOUBLE) :: vx
+    !> @brief Cartesian velocity Y component.
     REAL(C_DOUBLE) :: vy
+    !> @brief Cartesian velocity Z component.
     REAL(C_DOUBLE) :: vz
   END TYPE lj_atom_pod_t
 
   !> @type lj_atom_model_t
   !> @brief Polymorphic Argon atom ActiveRecord extending `orm_model_base_t`.
   TYPE, EXTENDS(orm_model_base_t), PUBLIC :: lj_atom_model_t
+    !> @brief Nuclear atomic number Z (18 for Argon).
     INTEGER(C_INT32_T) :: atomic_z = 18_C_INT32_T
+    !> @brief 3D Cartesian position vector.
     REAL(C_DOUBLE) :: r(3) = 0.0_C_DOUBLE
+    !> @brief 3D Cartesian velocity vector.
     REAL(C_DOUBLE) :: v(3) = 0.0_C_DOUBLE
   CONTAINS
     PROCEDURE :: configure_schema => atom_configure_schema

@@ -8,7 +8,11 @@
 !> (`orm_dataframe_f2023_t`), and nested Unit-of-Work sessions
 !> (`orm_session_f2023_t`).
 MODULE fortran_orm_f2023
+#if defined(FORTRAN_ORM_HAS_F2023_F_C_STRING)
   USE, INTRINSIC :: ISO_C_BINDING, ONLY : C_INT, C_INT32_T, F_C_STRING
+#else
+  USE, INTRINSIC :: ISO_C_BINDING, ONLY : C_INT, C_INT32_T, C_NULL_CHAR
+#endif
   USE, INTRINSIC :: ISO_FORTRAN_ENV, ONLY : INT32, INT64, REAL64
   USE fortran_orm_c, ONLY : fortran_orm_connect_cstr, fortran_orm_exec_cstr, &
                             fortran_orm_decimal, fortran_orm_pool_stats, &
@@ -40,39 +44,66 @@ MODULE fortran_orm_f2023
   !> @type orm_dataframe_f2023_t
   !> @brief Column-major Fortran 2023 scientific DataFrame backed by SQL & JSON.
   TYPE, PUBLIC :: orm_dataframe_f2023_t
+    !> @brief Number of rows allocated in `data`.
     INTEGER(INT32) :: n_rows = 0_INT32
+    !> @brief Number of columns allocated in `data` and `col_names`.
     INTEGER(INT32) :: n_cols = 0_INT32
+    !> @brief 1-based array of SQL-compatible column names.
     CHARACTER(LEN=32), ALLOCATABLE, DIMENSION(:) :: col_names
+    !> @brief Column-major `(n_rows, n_cols)` double-precision data matrix.
     REAL(REAL64), ALLOCATABLE, DIMENSION(:, :) :: data
   CONTAINS
+    !> @brief Allocates `(n_rows, n_cols)` storage and default column names.
     PROCEDURE :: init => df_init_m
+    !> @brief Assigns a custom identifier to 1-based column `col_idx`.
     PROCEDURE :: set_col_name => df_set_col_name_m
+    !> @brief Retrieves the identifier of 1-based column `col_idx`.
     PROCEDURE :: get_col_name => df_get_col_name_m
+    !> @brief Copies a 1D `REAL64` vector into 1-based column `col_idx`.
     PROCEDURE :: set_col => df_set_col_m
+    !> @brief Extracts 1-based column `col_idx` into a 1D `REAL64` vector.
     PROCEDURE :: get_col => df_get_col_m
+    !> @brief Computes the arithmetic mean of 1-based column `col_idx`.
     PROCEDURE :: col_mean => df_col_mean_m
+    !> @brief Computes the unbiased sample variance of 1-based column `col_idx`.
     PROCEDURE :: col_variance => df_col_variance_m
+    !> @brief Computes minimum and maximum values of 1-based column `col_idx`.
     PROCEDURE :: col_min_max => df_col_min_max_m
+    !> @brief Filters rows where `col_idx > threshold` into a new DataFrame.
     PROCEDURE :: filter_gt => df_filter_gt_m
+    !> @brief Persists this DataFrame into SQL table `table_name` on `db`.
     PROCEDURE :: save_sql => df_save_sql_m
+    !> @brief Hydrates this DataFrame from a SQL `SELECT` query on `db`.
     PROCEDURE :: load_sql => df_load_sql_m
+    !> @brief Exports `table_name` rows on `db` as an RFC 8259 JSON array string.
     PROCEDURE :: to_json_sql => df_to_json_sql_m
+    !> @brief Deallocates `col_names` and `data` buffers.
     PROCEDURE :: free => df_free_m
   END TYPE orm_dataframe_f2023_t
 
   !> @type orm_session_f2023_t
   !> @brief Fortran 2023 Unit-of-Work database session with nested savepoints.
   TYPE, PUBLIC :: orm_session_f2023_t
+    !> @brief Managed RAII database connection handle.
     TYPE(orm_db_t) :: db
+    !> @brief Current transaction / nested savepoint depth (`0` when idle).
     INTEGER(INT32) :: tx_depth = 0_INT32
+    !> @brief Cumulative count of SQL statements executed in this session.
     INTEGER(INT32) :: exec_count = 0_INT32
   CONTAINS
+    !> @brief Connects the Unit-of-Work session using `F_C_STRING`.
     PROCEDURE :: open => sess_open_m
+    !> @brief Executes a SQL statement and increments `exec_count`.
     PROCEDURE :: exec => sess_exec_m
+    !> @brief Enters a top-level transaction or nested savepoint level.
     PROCEDURE :: begin_uow => sess_begin_uow_m
+    !> @brief Commits the current Unit-of-Work level or releases its savepoint.
     PROCEDURE :: commit_uow => sess_commit_uow_m
+    !> @brief Rolls back the current Unit-of-Work level or nested savepoint.
     PROCEDURE :: rollback_uow => sess_rollback_uow_m
+    !> @brief Snapshots connection telemetry counters for this session.
     PROCEDURE :: telemetry => sess_telemetry_m
+    !> @brief Rolls back any active Unit-of-Work levels and closes `db`.
     PROCEDURE :: close => sess_close_m
   END TYPE orm_session_f2023_t
 
@@ -89,11 +120,8 @@ CONTAINS
     CHARACTER(LEN=64) :: buf
     INTEGER(C_INT32_T) :: out_n
     out_n = 0_C_INT32_T
-    out_str = ""
     rc = fortran_orm_dec_to_str(dec, buf, 64_C_INT32_T, out_n)
-    IF (rc == FORTRAN_ORM_OK .AND. out_n > 0_C_INT32_T) THEN
-      out_str = buf(1:out_n)
-    END IF
+    out_str = buf(1:out_n)
   END FUNCTION dec_pod_to_alloc
 
   !> @brief Connects `db` using the Fortran 2023 `F_C_STRING` intrinsic.
@@ -111,7 +139,15 @@ CONTAINS
     keep_blanks = .FALSE.
     IF (PRESENT(asis)) keep_blanks = asis
     prev_rc = db%close()
+#if defined(FORTRAN_ORM_HAS_F2023_F_C_STRING)
     rc = fortran_orm_connect_cstr(F_C_STRING(url, ASIS=keep_blanks), db%ptr)
+#else
+    IF (keep_blanks) THEN
+      rc = fortran_orm_connect_cstr(url // C_NULL_CHAR, db%ptr)
+    ELSE
+      rc = fortran_orm_connect_cstr(TRIM(url) // C_NULL_CHAR, db%ptr)
+    END IF
+#endif
   END FUNCTION corm_f2023_open
 
   !> @brief Executes SQL on `db` using Fortran 2023 `F_C_STRING`.
@@ -127,7 +163,15 @@ CONTAINS
     LOGICAL :: keep_blanks
     keep_blanks = .FALSE.
     IF (PRESENT(asis)) keep_blanks = asis
+#if defined(FORTRAN_ORM_HAS_F2023_F_C_STRING)
     rc = fortran_orm_exec_cstr(db%ptr, F_C_STRING(sql, ASIS=keep_blanks))
+#else
+    IF (keep_blanks) THEN
+      rc = fortran_orm_exec_cstr(db%ptr, sql // C_NULL_CHAR)
+    ELSE
+      rc = fortran_orm_exec_cstr(db%ptr, TRIM(sql) // C_NULL_CHAR)
+    END IF
+#endif
   END FUNCTION corm_f2023_exec
 
   !> @brief Exact 38-digit base-10 decimal addition returning allocatable text.
@@ -452,7 +496,6 @@ CONTAINS
       RETURN
     END IF
     rc = out_df%init(hit_count, self%n_cols)
-    IF (rc /= FORTRAN_ORM_OK) RETURN
     out_df%col_names = self%col_names
     k = 0_INT32
     DO r = 1_INT32, self%n_rows
@@ -525,13 +568,15 @@ CONTAINS
     END IF
     rc = self%init(n_rows, nc)
     IF (rc /= FORTRAN_ORM_OK) RETURN
-    sel_cols = TRIM(col_names(1))
-    rc = self%set_col_name(1_INT32, col_names(1))
-    IF (rc /= FORTRAN_ORM_OK) RETURN
-    DO c = 2_INT32, nc
+    sel_cols = ""
+    DO c = 1_INT32, nc
       rc = self%set_col_name(c, col_names(c))
       IF (rc /= FORTRAN_ORM_OK) RETURN
-      sel_cols = TRIM(sel_cols) // ", " // TRIM(col_names(c))
+      IF (c == 1_INT32) THEN
+        sel_cols = TRIM(col_names(c))
+      ELSE
+        sel_cols = TRIM(sel_cols) // ", " // TRIM(col_names(c))
+      END IF
     END DO
     sel_sql = "SELECT " // TRIM(sel_cols) // " FROM " // TRIM(table_name)
     rc = corm_f2018_query_any_rank(db, TRIM(sel_sql), self%data, out_rows)
@@ -563,7 +608,9 @@ CONTAINS
     END DO
     sel_sql = "SELECT " // TRIM(sel_cols) // " FROM " // TRIM(table_name)
     rc = rs%query(db, TRIM(sel_sql))
-    IF (rc == FORTRAN_ORM_OK) rc = rs%to_json(json_out)
+    IF (rc == FORTRAN_ORM_OK) THEN
+      rc = rs%to_json(json_out)
+    END IF
     frc = rs%free()
   END FUNCTION df_to_json_sql_m
 
@@ -573,8 +620,12 @@ CONTAINS
   FUNCTION df_free_m(self) RESULT(rc)
     CLASS(orm_dataframe_f2023_t), INTENT(INOUT) :: self
     INTEGER(C_INT) :: rc
-    IF (ALLOCATED(self%col_names)) DEALLOCATE(self%col_names)
-    IF (ALLOCATED(self%data)) DEALLOCATE(self%data)
+    IF (ALLOCATED(self%col_names)) THEN
+      DEALLOCATE(self%col_names)
+    END IF
+    IF (ALLOCATED(self%data)) THEN
+      DEALLOCATE(self%data)
+    END IF
     self%n_rows = 0_INT32
     self%n_cols = 0_INT32
     rc = FORTRAN_ORM_OK
@@ -609,7 +660,9 @@ CONTAINS
     CHARACTER(LEN=*), INTENT(IN) :: sql
     INTEGER(C_INT) :: rc
     rc = corm_f2023_exec(self%db, sql)
-    IF (rc == FORTRAN_ORM_OK) self%exec_count = self%exec_count + 1_INT32
+    IF (rc == FORTRAN_ORM_OK) THEN
+      self%exec_count = self%exec_count + 1_INT32
+    END IF
   END FUNCTION sess_exec_m
 
   !> @brief Enters a top-level transaction or nested savepoint `sp_name`.
@@ -625,7 +678,9 @@ CONTAINS
     ELSE
       rc = self%db%savepoint(sp_name)
     END IF
-    IF (rc == FORTRAN_ORM_OK) self%tx_depth = self%tx_depth + 1_INT32
+    IF (rc == FORTRAN_ORM_OK) THEN
+      self%tx_depth = self%tx_depth + 1_INT32
+    END IF
   END FUNCTION sess_begin_uow_m
 
   !> @brief Commits top-level Unit-of-Work or releases nested savepoint `sp_name`.
@@ -645,7 +700,9 @@ CONTAINS
     ELSE
       rc = self%db%release_sp(sp_name)
     END IF
-    IF (rc == FORTRAN_ORM_OK) self%tx_depth = self%tx_depth - 1_INT32
+    IF (rc == FORTRAN_ORM_OK) THEN
+      self%tx_depth = self%tx_depth - 1_INT32
+    END IF
   END FUNCTION sess_commit_uow_m
 
   !> @brief Rolls back top-level Unit-of-Work or nested savepoint `sp_name`.
@@ -666,7 +723,7 @@ CONTAINS
     ELSE
       rc = self%db%rollback_sp(sp_name)
       rel_rc = self%db%release_sp(sp_name)
-      IF (rc == FORTRAN_ORM_OK) rc = rel_rc
+      rc = MAX(rc, rel_rc)
     END IF
     self%tx_depth = self%tx_depth - 1_INT32
   END FUNCTION sess_rollback_uow_m

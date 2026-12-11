@@ -9,9 +9,13 @@ MODULE weather_obs_f90
   !> @type station_obs_t
   !> @brief Synoptic surface meteorological observation derived type.
   TYPE, PUBLIC :: station_obs_t
+    !> @brief WMO numeric station identifier.
     INTEGER :: wmo_id
+    !> @brief Four-letter ICAO aerodrome code.
     CHARACTER(LEN=16) :: icao_code
+    !> @brief Dry-bulb air temperature in degrees Celsius.
     DOUBLE PRECISION :: temp_c
+    !> @brief Mean sea-level barometric pressure in hPa.
     DOUBLE PRECISION :: pressure_hpa
   END TYPE station_obs_t
 

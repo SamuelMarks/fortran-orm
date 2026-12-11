@@ -1,4 +1,5 @@
 !> @file era_09_fortran_2003.f90
+!> @module era_09_models_mod
 !> @brief End-to-end ISO/IEC 1539-1:2004 Fortran 2003 OOP, RAII, BIND(C)
 !> reflection, polymorphic `ABSTRACT` models, decimal, sharding, OAuth2,
 !> migration, and EBCDIC/UTF-16/A1 verification suite.
@@ -12,31 +13,42 @@ MODULE era_09_models_mod
   !> @type sensor_pod_t
   !> @brief BIND(C) derived type persisted via runtime struct reflection.
   TYPE, BIND(C), PUBLIC :: sensor_pod_t
+    !> @brief Primary-key sensor ID.
     INTEGER(C_INT32_T) :: id
+    !> @brief Optimistic lock version counter.
     INTEGER(C_INT32_T) :: ver
+    !> @brief Calibrated double-precision sensor reading.
     REAL(C_DOUBLE) :: reading
+    !> @brief Fixed-width 16-byte sensor label.
     CHARACTER(KIND=C_CHAR) :: label(16)
   END TYPE sensor_pod_t
 
   !> @type site_pod_t
   !> @brief Parent BIND(C) derived type for relation metadata testing.
   TYPE, BIND(C), PUBLIC :: site_pod_t
+    !> @brief Primary-key site ID.
     INTEGER(C_INT32_T) :: site_id
+    !> @brief Numeric region code.
     INTEGER(C_INT32_T) :: region_code
   END TYPE site_pod_t
 
   !> @type particle_pod_t
   !> @brief Backing BIND(C) payload for polymorphic `particle_model_t`.
   TYPE, BIND(C), PUBLIC :: particle_pod_t
+    !> @brief Primary-key particle ID.
     INTEGER(C_INT32_T) :: id
+    !> @brief Integer electric charge quantum.
     INTEGER(C_INT32_T) :: charge
+    !> @brief Rest mass in GeV/c^2.
     REAL(C_DOUBLE) :: mass_gev
   END TYPE particle_pod_t
 
   !> @type particle_model_t
   !> @brief Concrete Fortran 2003 ActiveRecord extending `orm_model_base_t`.
   TYPE, EXTENDS(orm_model_base_t), PUBLIC :: particle_model_t
+    !> @brief Integer electric charge quantum.
     INTEGER(C_INT32_T) :: charge = 0_C_INT32_T
+    !> @brief Rest mass in GeV/c^2.
     REAL(C_DOUBLE) :: mass_gev = 0.0_C_DOUBLE
   CONTAINS
     PROCEDURE :: configure_schema => particle_configure_schema
@@ -161,10 +173,84 @@ PROGRAM era_09_fortran_2003
   rc = corm_f2003_error_name(FORTRAN_ORM_OK, ename)
   IF (rc /= FORTRAN_ORM_OK .OR. ename /= "FORTRAN_ORM_OK") STOP 1
 
+  ! Exercise null/closed handle branches on OOP methods & RAII finalizers
+  rc = zero_db%last_error(err_msg)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_db%last_trace(trace_msg)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_db%escape_str("x", esc_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_stmt%col_name(1_C_INT32_T, cname)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_stmt%col(1_C_INT32_T, val_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_pool%acquire(leased_db)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_pool%destroy()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_ast%to_sql(FORTRAN_ORM_DIALECT_SQLITE, sql_str, pcount)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_ast%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_rs%col_name(1_C_INT32_T, 1_C_INT32_T, cname)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_rs%get_str(1_C_INT32_T, "k", val_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_rs%to_json(json_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_schema%build_ddl(ddl_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_schema%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_mig%version(mig_ver)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_mig%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_shard%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+
   rc = db%open(":memory:")
-  IF (rc /= FORTRAN_ORM_OK .OR. .NOT. db%is_open()) STOP 1
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  IF (.NOT. db%is_open()) STOP 1
+  ! Exercise null/closed handle branches on OOP methods & RAII finalizers
+  rc = zero_db%last_error(err_msg)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_db%last_trace(trace_msg)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_db%escape_str("x", esc_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_stmt%col_name(1_C_INT32_T, cname)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_stmt%col(1_C_INT32_T, val_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_pool%acquire(leased_db)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_pool%destroy()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_ast%to_sql(FORTRAN_ORM_DIALECT_SQLITE, sql_str, pcount)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_ast%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_rs%col_name(1_C_INT32_T, 1_C_INT32_T, cname)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_rs%get_str(1_C_INT32_T, "k", val_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_rs%to_json(json_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_schema%build_ddl(ddl_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_schema%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_mig%version(mig_ver)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
+  rc = zero_mig%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = zero_shard%free()
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+
   rc = db%open(":memory:")
-  IF (rc /= FORTRAN_ORM_OK .OR. .NOT. db%is_open()) STOP 1
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  IF (.NOT. db%is_open()) STOP 1
 
   ! Session controls, savepoints, trace, escape, telemetry
   rc = db%enable_cache(8_C_INT32_T)
@@ -437,6 +523,8 @@ PROGRAM era_09_fortran_2003
   IF (rc /= FORTRAN_ORM_OK) STOP 1
   rc = tx_guard%begin(db)
   IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = tx_guard%begin(db)
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
   rc = db%exec("INSERT INTO guard03 VALUES(10)")
   IF (rc /= FORTRAN_ORM_OK) STOP 1
   rc = tx_guard%commit()
@@ -486,6 +574,9 @@ PROGRAM era_09_fortran_2003
   IF (rc /= FORTRAN_ORM_OK) STOP 1
   rc = d1%to_i64(FORTRAN_ORM_ROUND_HALF_UP, iv64)
   IF (rc /= FORTRAN_ORM_OK .OR. iv64 /= 151_C_INT64_T) STOP 1
+  d3%pod%scale = 99_C_INT8_T
+  rc = d3%to_str(val_str)
+  IF (rc == FORTRAN_ORM_OK) STOP 1
 
   ! 8. `orm_migration_t` with temporary `.sql` file
   mig_dir = "era09_mig_" // uuid_str(1:8)
@@ -523,6 +614,15 @@ PROGRAM era_09_fortran_2003
   IF (rc /= FORTRAN_ORM_OK) STOP 1
   rc = db%exec("INSERT INTO guard03 VALUES(999)")
   IF (rc /= FORTRAN_ORM_OK) STOP 1
+  raii_stmt = zero_stmt
+  raii_rs = zero_rs
+  raii_ast = zero_ast
+  raii_schema = zero_schema
+  raii_shard = zero_shard
+  raii_mig = zero_mig
+  raii_pool = zero_pool
+  raii_db = zero_db
+  guard_uncommitted = zero_guard
   raii_stmt = zero_stmt
   raii_rs = zero_rs
   raii_ast = zero_ast
@@ -573,6 +673,11 @@ PROGRAM era_09_fortran_2003
   IF (rc /= FORTRAN_ORM_OK) STOP 1
   rc = oauth%fetch("tok_f2003", uid_out, scp_out, exp_out)
   IF (rc /= FORTRAN_ORM_ERROR_NOT_FOUND) STOP 1
+  rc = oauth%save("tok_empty", "ref_e", "u_e", "", 3600_C_INT32_T, &
+                  4102444800_C_INT64_T)
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  rc = oauth%fetch("tok_empty", uid_out, scp_out, exp_out)
+  IF (rc /= FORTRAN_ORM_OK .OR. scp_out /= "") STOP 1
 
   ! 10. Polymorphic `CLASS(orm_model_base_t)` ActiveRecord dispatch
   ALLOCATE(particle_model_t :: poly_model)
@@ -610,6 +715,13 @@ PROGRAM era_09_fortran_2003
   IF (rc /= FORTRAN_ORM_OK .OR. n_a1 /= 9_C_INT32_T) STOP 1
   rc = corm_f2003_a1_to_str(a1_buf, n_a1, val_str)
   IF (rc /= FORTRAN_ORM_OK .OR. val_str /= "HOLLERITH") STOP 1
+  rc = corm_f2003_ebcdic_to_utf8(FORTRAN_ORM_CP_IBM037, ebcdic_buf, &
+                                 0_C_INT32_T, val_str)
+  IF (rc /= FORTRAN_ORM_OK .OR. val_str /= "") STOP 1
+  rc = corm_f2003_utf16_to_utf8(u16_buf, 0_C_INT32_T, .TRUE., val_str)
+  IF (rc /= FORTRAN_ORM_OK .OR. val_str /= "") STOP 1
+  rc = corm_f2003_a1_to_str(a1_buf, 0_C_INT32_T, val_str)
+  IF (rc /= FORTRAN_ORM_OK .OR. val_str /= "") STOP 1
 
   rc = mig%free()
   IF (rc /= FORTRAN_ORM_OK) STOP 1

@@ -1,4 +1,5 @@
 !> @file fortran2023_exoplanet_transit_dataframe.f90
+!> @module exoplanet_lc_f2023_mod
 !> @brief ISO/IEC 1539-1:2023 Fortran 2023 space-telescope exoplanet transit
 !> photometry pipeline using `orm_dataframe_f2023_t`, `F_C_STRING`, and JSON.
 !>

@@ -1,4 +1,5 @@
 !> @file fortran2008_multigrid_poisson_ckpt.f90
+!> @module poisson_sor_f2008_mod
 !> @brief ISO/IEC 1539-1:2010 Fortran 2008 2D electrostatic Poisson solver
 !> (`DO CONCURRENT` red-black SOR) with `orm_checkpoint_f2008_t` restart &
 !> `corm_f2008_zscore_cols` feature standardization.

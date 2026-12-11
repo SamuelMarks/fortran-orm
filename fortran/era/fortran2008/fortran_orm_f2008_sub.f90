@@ -18,6 +18,10 @@ SUBMODULE (fortran_orm_f2008) fortran_orm_f2008_impl
 CONTAINS
 
   !> @brief Implements zero-copy 1D INT32 vector batch insert.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Single-parameter INSERT SQL.
+  !> @param[in] vec Contiguous 1D INT32 array.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_insert_vec_i32
     BLOCK
       INTEGER(C_INT32_T) :: n_elems
@@ -35,6 +39,11 @@ CONTAINS
   END PROCEDURE corm_f2008_insert_vec_i32
 
   !> @brief Implements zero-copy 1D INT32 vector query hydration.
+  !> @param[in] db Active database object.
+  !> @param[in] sql SELECT SQL query.
+  !> @param[out] vec Contiguous destination 1D INT32 array.
+  !> @param[out] out_count Number of hydrated elements.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_query_vec_i32
     BLOCK
       INTEGER(C_INT32_T) :: cap_elems
@@ -46,6 +55,10 @@ CONTAINS
   END PROCEDURE corm_f2008_query_vec_i32
 
   !> @brief Implements zero-copy 1D INT64 vector batch insert.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Single-parameter INSERT SQL.
+  !> @param[in] vec Contiguous 1D INT64 array.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_insert_vec_i64
     BLOCK
       INTEGER(C_INT32_T) :: n_elems
@@ -63,6 +76,11 @@ CONTAINS
   END PROCEDURE corm_f2008_insert_vec_i64
 
   !> @brief Implements zero-copy 1D INT64 vector query hydration.
+  !> @param[in] db Active database object.
+  !> @param[in] sql SELECT SQL query.
+  !> @param[out] vec Contiguous destination 1D INT64 array.
+  !> @param[out] out_count Number of hydrated elements.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_query_vec_i64
     BLOCK
       INTEGER(C_INT32_T) :: cap_elems
@@ -74,13 +92,19 @@ CONTAINS
   END PROCEDURE corm_f2008_query_vec_i64
 
   !> @brief Implements zero-copy 1D REAL64 vector batch insert.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Single-parameter INSERT SQL.
+  !> @param[in] vec Contiguous 1D REAL64 array.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_insert_vec_f64
     BLOCK
       INTEGER(C_INT32_T) :: n_elems
-      INTEGER(C_SIZE_T) :: byte_check
+      INTEGER(C_SIZE_T) :: elem_bytes
+      REAL(REAL64) :: sample_elem
+      sample_elem = 0.0_REAL64
       n_elems = INT(SIZE(vec, 1), C_INT32_T)
-      byte_check = C_SIZEOF(vec)
-      IF (n_elems <= 0_C_INT32_T .OR. byte_check == 0_C_SIZE_T) THEN
+      elem_bytes = C_SIZEOF(sample_elem)
+      IF (n_elems <= 0_C_INT32_T .OR. elem_bytes == 0_C_SIZE_T) THEN
         rc = fortran_orm_insert_vec_f64(db%ptr, sql, &
                                         INT(LEN(sql), C_INT32_T), &
                                         C_NULL_PTR, 0_C_INT32_T)
@@ -93,6 +117,11 @@ CONTAINS
   END PROCEDURE corm_f2008_insert_vec_f64
 
   !> @brief Implements zero-copy 1D REAL64 vector query hydration.
+  !> @param[in] db Active database object.
+  !> @param[in] sql SELECT SQL query.
+  !> @param[out] vec Contiguous destination 1D REAL64 array.
+  !> @param[out] out_count Number of hydrated elements.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_query_vec_f64
     BLOCK
       INTEGER(C_INT32_T) :: cap_elems
@@ -104,6 +133,10 @@ CONTAINS
   END PROCEDURE corm_f2008_query_vec_f64
 
   !> @brief Implements zero-copy 2D column-major REAL64 matrix insert.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Multi-parameter INSERT SQL.
+  !> @param[in] mat Contiguous 2D REAL64 matrix.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_insert_matrix_f64
     BLOCK
       INTEGER(C_INT32_T) :: nr, nc
@@ -117,6 +150,11 @@ CONTAINS
   END PROCEDURE corm_f2008_insert_matrix_f64
 
   !> @brief Implements zero-copy 2D column-major REAL64 matrix query.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Multi-column SELECT SQL query.
+  !> @param[out] mat Contiguous destination 2D REAL64 matrix.
+  !> @param[out] out_rows Number of hydrated rows.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_query_matrix_f64
     BLOCK
       INTEGER(C_INT32_T) :: nr, nc
@@ -131,6 +169,12 @@ CONTAINS
   END PROCEDURE corm_f2008_query_matrix_f64
 
   !> @brief Implements zero-copy leading-dimension padded submatrix insert.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Multi-parameter INSERT SQL.
+  !> @param[in] mat Padded CONTIGUOUS 2D REAL64 buffer.
+  !> @param[in] n_rows Active leading rows to insert.
+  !> @param[in] n_cols Active columns to insert.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_insert_submatrix_f64
     BLOCK
       INTEGER(C_INT32_T) :: ld_r, tot_c
@@ -149,6 +193,13 @@ CONTAINS
   END PROCEDURE corm_f2008_insert_submatrix_f64
 
   !> @brief Implements zero-copy leading-dimension padded submatrix query.
+  !> @param[in] db Active database object.
+  !> @param[in] sql Multi-column SELECT SQL.
+  !> @param[inout] mat Padded CONTIGUOUS 2D REAL64 buffer.
+  !> @param[in] max_rows Maximum rows to write.
+  !> @param[in] n_cols Number of columns to read.
+  !> @param[out] out_rows Number of hydrated rows.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_query_submatrix_f64
     BLOCK
       INTEGER(C_INT32_T) :: ld_r, tot_c

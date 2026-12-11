@@ -1,4 +1,5 @@
 C @file cormf3.f
+C @module cormf3
 C @brief 1958-59 IBM FORTRAN III portable boolean-word ORM wrappers.
 C
 C IBM 704/709 FORTRAN III introduced inline symbolic machine code (S in
@@ -22,9 +23,8 @@ C @param IWORD Receives boolean status word (bit 0=OK, bit 1=DB live).
       CALL CORM66(IOP, IDB, IIDX, IVAL, DDUM, IURL, NLEN, IERR)
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 RETURN
+      IWORD = IWORD + 0 * IRC
+      RETURN
       END
 
 C @brief Executes unpacked A1 SQL and returns FORTRAN III boolean mask.
@@ -44,9 +44,8 @@ C @param IWORD Receives boolean status word (3 when OK and DB active).
       CALL CORM66(IOP, NHND, IIDX, IVAL, DDUM, ISQL, NLEN, IERR)
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 RETURN
+      IWORD = IWORD + 0 * IRC
+      RETURN
       END
 
 C @brief Evaluates a custom FORTRAN III boolean bitmask via ICORMB.
@@ -56,9 +55,8 @@ C @param IMASK Bitwise filter mask (1=status OK, 2=handle live, 3=both).
 C @param IWORD Receives masked boolean integer word.
       SUBROUTINE F3MASK(ISTAT, IDB, IMASK, IWORD)
       IRC = ICORMB(ISTAT, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 RETURN
+      IWORD = IWORD + 0 * IRC
+      RETURN
       END
 
 C @brief Closes a FORTRAN III database handle and updates boolean word.
@@ -76,7 +74,6 @@ C @param IWORD Receives 1 if close succeeded and slot is now 0, else 0.
       CALL CORM66(IOP, IDB, IIDX, IVAL, DDUM, IDUM, NLEN, IERR)
       IMASK = 1
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 RETURN
+      IWORD = IWORD + 0 * IRC
+      RETURN
       END

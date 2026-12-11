@@ -21,18 +21,21 @@ MODULE fortran_orm_f90
   !> @type corm_db_f90
   !> @brief Strongly-typed Fortran 90 database handle wrapper.
   TYPE, PUBLIC :: corm_db_f90
+    !> @brief 1-based database slot handle.
     INTEGER :: slot
   END TYPE corm_db_f90
 
   !> @type corm_stmt_f90
   !> @brief Strongly-typed Fortran 90 prepared statement handle wrapper.
   TYPE, PUBLIC :: corm_stmt_f90
+    !> @brief 1-based prepared statement slot handle.
     INTEGER :: slot
   END TYPE corm_stmt_f90
 
   !> @type corm_ast_f90
   !> @brief Strongly-typed Fortran 90 SQL AST builder handle wrapper.
   TYPE, PUBLIC :: corm_ast_f90
+    !> @brief 1-based SQL AST builder slot handle.
     INTEGER :: slot
   END TYPE corm_ast_f90
 

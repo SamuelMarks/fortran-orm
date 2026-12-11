@@ -8,9 +8,13 @@ PROGRAM fortran2003_oop_models
   !> @type experiment_t
   !> @brief BIND(C) scientific experiment metadata record.
   TYPE, BIND(C) :: experiment_t
+    !> @brief Primary-key experiment ID.
     INTEGER(C_INT32_T) :: exp_id
+    !> @brief Explicit 4-byte alignment padding.
     INTEGER(C_INT32_T) :: pad
+    !> @brief Beam energy in MeV.
     REAL(C_DOUBLE) :: energy_mev
+    !> @brief Fixed-width 16-byte facility identifier.
     CHARACTER(KIND=C_CHAR) :: facility(16)
   END TYPE experiment_t
 

@@ -1,8 +1,11 @@
 # @file FortranStandardsProbe.cmake
+# @module fortran_orm_cmake_probe
 # @brief Probes Fortran compiler standard flags (FORTRAN I..Fortran 2023),
-# optional secondary toolchains (f2c, flang, lfortran), and ISO_Fortran_binding.h.
+# optional secondary toolchains (f2c, flang, lfortran), coverage support,
+# Fortran 2023 F_C_STRING intrinsic, and isolated ISO_Fortran_binding.h.
 
 include(CheckFortranCompilerFlag)
+include(CheckFortranSourceCompiles)
 include(CheckIncludeFile)
 
 # Optional secondary Fortran compilers on PATH
@@ -20,7 +23,20 @@ if(FORTRAN_ORM_LFORTRAN_EXECUTABLE)
   message(STATUS "Found optional LFortran: ${FORTRAN_ORM_LFORTRAN_EXECUTABLE}")
 endif()
 
-# Locate <ISO_Fortran_binding.h> shipped with the active Fortran compiler
+# Hidden Fortran CHARACTER length ABI option (size_t on gfortran >= 8 / flang,
+# int on legacy gfortran < 8 or f2c ABIs)
+option(FORTRAN_ORM_CHARLEN_INT
+  "Use 32-bit int instead of size_t for hidden Fortran CHARACTER lengths" OFF)
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" AND
+   CMAKE_Fortran_COMPILER_VERSION VERSION_LESS "8.0")
+  set(FORTRAN_ORM_CHARLEN_INT ON CACHE BOOL
+    "Use 32-bit int instead of size_t for hidden Fortran CHARACTER lengths" FORCE)
+endif()
+
+# Locate <ISO_Fortran_binding.h> shipped with the active Fortran compiler and
+# stage ONLY ISO_Fortran_binding.h into an isolated include directory so GCC's
+# internal stddef.h/stdint.h/stdarg.h headers never collide with Clang when
+# building under mixed Clang + GFortran toolchains.
 set(FORTRAN_ORM_HAS_CFI_HEADER OFF)
 set(FORTRAN_ORM_CFI_INCLUDE_DIR "")
 
@@ -32,7 +48,9 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     ERROR_QUIET
   )
   if(_gfc_cfi_hdr AND EXISTS "${_gfc_cfi_hdr}")
-    get_filename_component(FORTRAN_ORM_CFI_INCLUDE_DIR "${_gfc_cfi_hdr}" DIRECTORY)
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/cfi_include")
+    configure_file("${_gfc_cfi_hdr}" "${CMAKE_BINARY_DIR}/cfi_include/ISO_Fortran_binding.h" COPYONLY)
+    set(FORTRAN_ORM_CFI_INCLUDE_DIR "${CMAKE_BINARY_DIR}/cfi_include")
     set(FORTRAN_ORM_HAS_CFI_HEADER ON)
     message(STATUS "Found ISO_Fortran_binding.h: ${_gfc_cfi_hdr}")
   endif()
@@ -43,7 +61,8 @@ else()
   endif()
 endif()
 
-# Probe Fortran standard flags on active compiler
+# Probe Fortran standard and coverage flags on active compiler
+set(FORTRAN_ORM_HAS_COVERAGE_FLAG OFF)
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
   set(FORTRAN_ORM_FIXED_FLAGS -std=legacy -ffixed-form -ffixed-line-length-72 -Wall -Wextra -Werror)
   set(FORTRAN_ORM_F90_FLAGS   -std=f95    -ffree-form -Wall -Wextra -Wpedantic -Werror)
@@ -56,6 +75,14 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     set(FORTRAN_ORM_F2023_FLAGS -std=f2023 -ffree-form -Wall -Wextra -Wpedantic -Werror)
   else()
     set(FORTRAN_ORM_F2023_FLAGS -std=f2018 -ffree-form -Wall -Wextra -Wpedantic -Werror)
+  endif()
+
+  set(_fo_cov_saved_libs "${CMAKE_REQUIRED_LIBRARIES}")
+  set(CMAKE_REQUIRED_LIBRARIES "--coverage")
+  check_fortran_compiler_flag("--coverage" FORTRAN_ORM_COMPILER_HAS_COVERAGE)
+  set(CMAKE_REQUIRED_LIBRARIES "${_fo_cov_saved_libs}")
+  if(FORTRAN_ORM_COMPILER_HAS_COVERAGE)
+    set(FORTRAN_ORM_HAS_COVERAGE_FLAG ON)
   endif()
 elseif(CMAKE_Fortran_COMPILER_ID MATCHES "LLVMFlang|Flang")
   set(FORTRAN_ORM_FIXED_FLAGS -ffixed-form -Werror)
@@ -74,3 +101,20 @@ else()
   set(FORTRAN_ORM_F2018_FLAGS "")
   set(FORTRAN_ORM_F2023_FLAGS "")
 endif()
+
+# Probe Fortran 2023 intrinsic F_C_STRING availability (added in GCC 14+)
+set(_fo_saved_req_flags "${CMAKE_REQUIRED_FLAGS}")
+if(FORTRAN_ORM_COMPILER_HAS_STD_F2023)
+  set(CMAKE_REQUIRED_FLAGS "-std=f2023 -ffree-form")
+else()
+  set(CMAKE_REQUIRED_FLAGS "-ffree-form")
+endif()
+check_fortran_source_compiles("
+program probe_f_c_str
+  use, intrinsic :: iso_c_binding, only: f_c_string
+  character(len=8) :: s
+  s = f_c_string('ok', asis=.false.)
+  if (len_trim(s) < 0) stop 1
+end program probe_f_c_str
+" FORTRAN_ORM_HAS_F2023_F_C_STRING SRC_EXT f90)
+set(CMAKE_REQUIRED_FLAGS "${_fo_saved_req_flags}")

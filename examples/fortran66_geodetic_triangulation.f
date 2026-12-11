@@ -85,7 +85,8 @@ C Persist station monument records with C6I2A1 & IC6ALN
       CALL TRI66(ABASE, ANGA(K), ANGB(K), ANGC(K), BSIDE(K), CLOSER)
       ABASE = BSIDE(K)
       CALL C6I2A1(19660 + K, IMON, 12, NLEN, IERR)
-      IF (IERR .NE. 0 .OR. IC6ALN(IMON, 12) .NE. 5) STOP 1
+      IF (IERR .NE. 0) STOP 1
+      IF (IC6ALN(IMON, 12) .NE. 5) STOP 1
 C Build 30-char "INSERT INTO GD VALUES(?,?,?,?)" in IOUT/IAINS? Use C6PRA4!
       CALL C6I2A1(K, IOUT, 12, ILEN, IERR)
       IF (IERR .NE. 0 .OR. ILEN .NE. 1) STOP 1

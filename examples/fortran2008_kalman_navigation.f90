@@ -20,6 +20,7 @@ MODULE kalman_nav_f2008
 
 END MODULE kalman_nav_f2008
 
+!> @module kalman_nav_f2008_impl
 !> @brief Fortran 2008 SUBMODULE implementing constant-velocity propagation.
 SUBMODULE (kalman_nav_f2008) kalman_nav_f2008_impl
   IMPLICIT NONE

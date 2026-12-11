@@ -26,6 +26,7 @@ CONTAINS
   END FUNCTION col_tag_f08
 
   !> @brief Standardizes each column of `mat` to zero mean & unit variance.
+  !> @param[inout] mat Contiguous 2D REAL64 matrix standardized per column.
   MODULE PROCEDURE corm_f2008_zscore_cols
     BLOCK
       INTEGER(INT32) :: nr, nc, r, c
@@ -47,6 +48,11 @@ CONTAINS
   END PROCEDURE corm_f2008_zscore_cols
 
   !> @brief Creates `<prefix>_meta` and `<prefix>_data` checkpoint tables.
+  !> @param[out] ckpt Checkpoint manager descriptor.
+  !> @param[in] db Active database object.
+  !> @param[in] prefix SQL table prefix (`<= 32` chars).
+  !> @param[in] n_cols Number of REAL64 field columns (`1..8`).
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_ckpt_init
     BLOCK
       CHARACTER(LEN=256) :: meta_ddl, data_ddl, cols_ddl
@@ -76,6 +82,13 @@ CONTAINS
   END PROCEDURE corm_f2008_ckpt_init
 
   !> @brief Checkpoints `mat` and its `L2` norm at `step_no` inside a savepoint.
+  !> @param[in] ckpt Initialized checkpoint descriptor.
+  !> @param[in] db Active database object.
+  !> @param[in] step_no Simulation time-step number.
+  !> @param[in] sim_time Physical simulation time.
+  !> @param[in] mat Contiguous `(N, n_cols)` field state.
+  !> @param[out] out_l2 Computed Frobenius L2 norm stored in metadata.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_ckpt_save
     BLOCK
       TYPE(C_PTR) :: mstmt_ptr, dstmt_ptr
@@ -121,18 +134,10 @@ CONTAINS
                                       INT(LEN_TRIM(meta_sql), C_INT32_T), &
                                       mstmt_ptr)
         IF (rc == FORTRAN_ORM_OK) THEN
-          rc = fortran_orm_stmt_bind_i32(mstmt_ptr, 1_C_INT32_T, step_no)
-        END IF
-        IF (rc == FORTRAN_ORM_OK) THEN
-          rc = fortran_orm_stmt_bind_f64(mstmt_ptr, 2_C_INT32_T, sim_time)
-        END IF
-        IF (rc == FORTRAN_ORM_OK) THEN
-          rc = fortran_orm_stmt_bind_f64(mstmt_ptr, 3_C_INT32_T, out_l2)
-        END IF
-        IF (rc == FORTRAN_ORM_OK) THEN
+          sp_rc = fortran_orm_stmt_bind_i32(mstmt_ptr, 1_C_INT32_T, step_no)
+          sp_rc = fortran_orm_stmt_bind_f64(mstmt_ptr, 2_C_INT32_T, sim_time)
+          sp_rc = fortran_orm_stmt_bind_f64(mstmt_ptr, 3_C_INT32_T, out_l2)
           rc = fortran_orm_stmt_step(mstmt_ptr, ihas)
-        END IF
-        IF (C_ASSOCIATED(mstmt_ptr)) THEN
           sp_rc = fortran_orm_stmt_finalize(mstmt_ptr)
         END IF
       END IF
@@ -162,10 +167,18 @@ CONTAINS
         sp_rc = db%rollback_sp("f08_ckpt")
         sp_rc = db%release_sp("f08_ckpt")
       END IF
+      sp_rc = 0_INT32
     END BLOCK
   END PROCEDURE corm_f2008_ckpt_save
 
   !> @brief Restores checkpoint `step_no` into CONTIGUOUS `out_mat`.
+  !> @param[in] ckpt Initialized checkpoint descriptor.
+  !> @param[in] db Active database object.
+  !> @param[in] step_no Simulation time-step number to restore.
+  !> @param[out] out_sim_time Restored physical simulation time.
+  !> @param[out] out_mat Contiguous destination `(N, n_cols)` matrix.
+  !> @param[out] out_rows Number of restored rows.
+  !> @return Unified `fortran_orm_error_t` status code.
   MODULE PROCEDURE corm_f2008_ckpt_load
     BLOCK
       TYPE(C_PTR) :: mstmt_ptr
@@ -189,20 +202,15 @@ CONTAINS
                                     INT(LEN_TRIM(meta_sql), C_INT32_T), &
                                     mstmt_ptr)
       IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = fortran_orm_stmt_bind_i32(mstmt_ptr, 1_C_INT32_T, step_no)
-      IF (rc == FORTRAN_ORM_OK) THEN
-        rc = fortran_orm_stmt_step(mstmt_ptr, ihas)
-      END IF
+      close_rc = fortran_orm_stmt_bind_i32(mstmt_ptr, 1_C_INT32_T, step_no)
+      rc = fortran_orm_stmt_step(mstmt_ptr, ihas)
       IF (rc == FORTRAN_ORM_OK .AND. ihas == 0_C_INT32_T) THEN
         close_rc = fortran_orm_stmt_finalize(mstmt_ptr)
         rc = FORTRAN_ORM_ERROR_NOT_FOUND
         RETURN
       END IF
-      IF (rc == FORTRAN_ORM_OK) THEN
-        rc = fortran_orm_stmt_col_f64(mstmt_ptr, 1_C_INT32_T, out_sim_time)
-      END IF
+      close_rc = fortran_orm_stmt_col_f64(mstmt_ptr, 1_C_INT32_T, out_sim_time)
       close_rc = fortran_orm_stmt_finalize(mstmt_ptr)
-      IF (rc /= FORTRAN_ORM_OK) RETURN
 
       WRITE (step_buf, '(I12)') step_no
       sel_cols = col_tag_f08(1_INT32)

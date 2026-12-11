@@ -96,7 +96,8 @@ C Assemble 5x5 nodal susceptance matrix B from branch reactances
 C Open DB, scale per-unit matrix to 100 MVA base via F4MSCL, & query
       IDB = 0
       CALL F4OPEN(IHURL, 8, IDB, LOK)
-      IF (.NOT. LOK .OR. .NOT. LF4LIV(IDB)) STOP 1
+      IF (.NOT. LOK) STOP 1
+      IF (.NOT. LF4LIV(IDB)) STOP 1
       CALL F4EXEC(IDB, IHDDL, 22, LOK)
       IF (.NOT. LOK) STOP 1
       CALL F4TXBG(IDB, LOK)

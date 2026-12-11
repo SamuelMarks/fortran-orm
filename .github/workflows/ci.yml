@@ -1,58 +1,493 @@
-name: CI
+# ==============================================================================
+# @file .github/workflows/ci.yml
+# @brief Continuous Integration, 12-Era Multi-OS Testing, 100% Doc/Test Coverage
+#        & Sanitizer Gates, and Multi-Platform GitHub Releases for fortran-orm.
+# ==============================================================================
+
+name: CI & Release
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
   pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional tag name (e.g. v0.1.0) for manual release packaging dry-run"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  verify:
+  # ============================================================================
+  # STAGE 1 — REPO HYGIENE, STATIC ANALYSIS, 100% DOCS, 12-ERA & FFI ZERO-DRIFT
+  # ============================================================================
+  lint:
+    name: "Lint, 100% Docs, 12-Era Dialect & FFI Zero-Drift"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install lint, AST, hygiene & documentation dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            clang \
+            clang-format \
+            cmake \
+            cppcheck \
+            curl \
+            doxygen \
+            gfortran \
+            jq \
+            libsqlite3-dev \
+            libssl-dev \
+            ninja-build \
+            python3 \
+            python3-clang \
+            python3-yaml \
+            shellcheck \
+            yamllint
+          act_dir="${RUNNER_TEMP}/actionlint-bin"
+          mkdir -p "${act_dir}"
+          act_url="https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash"
+          bash <(curl -fsSL "${act_url}") latest "${act_dir}"
+          echo "${act_dir}" >> "${GITHUB_PATH}"
+
+      - name: Verify git whitespace hygiene, YAML, workflows, ShellCheck, JSON & Markdown
+        run: |
+          set -euo pipefail
+          EMPTY_TREE="$(git hash-object -t tree /dev/null)"
+          git diff --check "${EMPTY_TREE}" HEAD
+
+          actionlint -color .github/workflows/*.yml
+          yamllint -d "{extends: default, rules: {document-start: disable, line-length: disable, truthy: {check-keys: false}}}" \
+            .github/workflows/ \
+            .pre-commit-config.yaml
+
+          shellcheck --severity=warning scripts/*.sh
+          python3 -B -m py_compile scripts/*.py
+
+          count=0
+          while IFS= read -r jf; do
+            [ -z "${jf}" ] && continue
+            jq empty "${jf}"
+            count=$((count + 1))
+          done < <(git ls-files '*.json')
+          echo "[OK] Validated ${count} JSON file(s)."
+
+          python3 -B - <<'PY'
+          import pathlib, re, sys
+
+          BADGE = (
+              "[![CI & Release](https://github.com/SamuelMarks/fortran-orm/actions/workflows/ci.yml/badge.svg)]"
+              "(https://github.com/SamuelMarks/fortran-orm/actions/workflows/ci.yml)"
+          )
+
+          def gh_slug(text):
+              s = re.sub(r"`", "", text.strip())
+              s = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", s).lower()
+              s = re.sub(r"[^\w\s-]", "", s)
+              return re.sub(r"\s", "-", s)
+
+          root = pathlib.Path(".").resolve()
+          md_files = [root / n for n in ("README.md", "ARCHITECTURE.md", "USAGE.md")]
+          md_files.extend(sorted((root / "docs").glob("*.md")))
+          errors = []
+
+          for fpath in md_files:
+              rel = fpath.relative_to(root).as_posix()
+              text = fpath.read_text(encoding="utf-8")
+              if rel == "README.md" and BADGE not in text:
+                  errors.append("README.md: missing required CI & Release workflow badge")
+              lines = text.splitlines()
+              slugs = set()
+              counts = {}
+              in_code = False
+              for line in lines:
+                  if line.strip().startswith("```"):
+                      in_code = not in_code
+                      continue
+                  if not in_code:
+                      m = re.match(r"^#{1,6}\s+(.+)$", line)
+                      if m:
+                          base = gh_slug(m.group(1))
+                          cnt = counts.get(base, 0)
+                          slugs.add(base if cnt == 0 else f"{base}-{cnt}")
+                          counts[base] = cnt + 1
+              if in_code:
+                  errors.append(f"{rel}: unclosed fenced code block")
+              in_code = False
+              for idx, line in enumerate(lines, 1):
+                  if line.strip().startswith("```"):
+                      in_code = not in_code
+                      continue
+                  if in_code:
+                      continue
+                  for m in re.finditer(r"!?\[([^\]]*)\]\(([^)]+)\)", line):
+                      target = m.group(2).strip()
+                      if target.startswith(("http://", "https://", "mailto:")):
+                          continue
+                      if target.startswith("#"):
+                          if target[1:] not in slugs:
+                              errors.append(f"{rel}:{idx}: broken anchor {target}")
+                      else:
+                          path_part = target.partition("#")[0]
+                          if path_part == "UNDERCOVERED.md":
+                              continue
+                          if not (fpath.parent / path_part).exists():
+                              errors.append(f"{rel}:{idx}: missing path {target}")
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+          print("[OK] Markdown documentation links, anchors, CI badge, and code fences verified.")
+          PY
+
+      - name: Configure build tree & build cdd-c CLI for AST & zero-drift FFI checks
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DFORTRAN_ORM_BUILD_TESTS=OFF \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+          cmake --build build --target cdd-c -j4
+
+      - name: Run clang-format, cppcheck, 100% docs, 12-era compliance, no-panics, enum-returns & FFI drift
+        run: |
+          set -euo pipefail
+          clang-format --dry-run --Werror include/*.h src/*.h src/*.c tests/c/*.c tests/c/*.h
+          cppcheck --error-exitcode=1 --enable=warning,performance,portability \
+            --std=c89 --inline-suppr -Iinclude -Isrc src
+          mkdir -p build/doxygen
+          doxygen Doxyfile
+          python3 -B scripts/check_fortran_docs.py
+          python3 -B scripts/generate_undercovered.py --doc
+          python3 -B scripts/check_fortran_era_compliance.py
+          python3 -B scripts/check_no_panics.py
+          python3 -B scripts/check_enum_returns_clang.py
+          bash scripts/generate_bindings.sh --check
+          git diff --exit-code
+
+  # ============================================================================
+  # STAGE 2 — MULTI-OS 12-ERA TESTING, INSTALL, 100% COVERAGE & SANITIZERS
+  # ============================================================================
+  test:
+    name: "Test: ${{ matrix.name }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - name: Linux x86_64 | GCC | 12 Eras + Install + 100% Cov & ASan
+            os: ubuntu-24.04
+            cc: gcc
+            run_cov: true
+          - name: Linux x86_64 | Clang | 12 Eras + Install
+            os: ubuntu-24.04
+            cc: clang
+            run_cov: false
+          - name: macOS arm64 | AppleClang | 12 Eras + Install + 100% Cov & ASan
+            os: macos-latest
+            cc: clang
+            run_cov: true
+          - name: Windows x86_64 | MSYS2 MINGW64 | 12 Eras
+            os: windows-latest
+            cc: gcc
+            run_cov: false
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-      - name: Install toolchain dependencies (Ubuntu)
+      - name: Install toolchain dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential gfortran ninja-build cmake doxygen gcovr cppcheck clang-format python3-clang
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential clang gfortran libsqlite3-dev libssl-dev \
+            ninja-build cmake pkg-config gcovr python3
 
       - name: Install toolchain dependencies (macOS)
         if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install gcc ninja doxygen gcovr cppcheck clang-format
-          python3 -m venv "$RUNNER_TEMP/py-clang"
-          "$RUNNER_TEMP/py-clang/bin/pip" install --quiet libclang
-          echo "$RUNNER_TEMP/py-clang/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          brew list pkg-config >/dev/null 2>&1 || brew install pkg-config
+          brew list gcovr >/dev/null 2>&1 || brew install gcovr
 
-      - name: Configure & build static + 12-era Fortran suites
+      - name: Setup MSYS2 MinGW64 toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-gcc-fortran
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-sqlite3
+            mingw-w64-x86_64-python
+
+      - name: Build, test, verify install/pkg-config & 100% coverage + ASan (Linux & macOS)
+        if: runner.os != 'Windows'
+        env:
+          CC: ${{ matrix.cc }}
+          RUN_COV: ${{ matrix.run_cov }}
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFORTRAN_ORM_BUILD_TESTS=ON \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=ON
           cmake --build build --parallel
           ctest --test-dir build --output-on-failure -j4
 
-      - name: Verify formatting, cppcheck, 100% docs, enum-return, and 12-era dialect compliance
-        run: |
-          clang-format --dry-run --Werror include/*.h src/*.h src/*.c tests/c/*.c tests/c/*.h
-          cppcheck --enable=warning,style,performance,portability --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem -Iinclude -Isrc include src
-          python3 scripts/generate_undercovered.py --help >/dev/null
-          python3 scripts/generate_undercovered.py --doc
-          python3 scripts/check_enum_returns_clang.py
-          python3 scripts/check_fortran_era_compliance.py
+          cmake --install build --prefix "${RUNNER_TEMP}/install-check"
+          test -f "${RUNNER_TEMP}/install-check/include/fortran_orm_ffi.h"
+          test -n "$(find "${RUNNER_TEMP}/install-check" -name "fortran-orm-config.cmake" -print -quit)"
+          test -n "$(find "${RUNNER_TEMP}/install-check" -name "fortran-orm.pc" -print -quit)"
 
-      - name: Verify 100% function, line, and branch test coverage
-        run: |
-          cmake -S . -B build-cov -G Ninja -DFORTRAN_ORM_ENABLE_COVERAGE=ON -DFORTRAN_ORM_BUILD_EXAMPLES=OFF -DFORTRAN_ORM_C_ORM_DIR="$PWD/build/_deps/c_orm-src"
-          cmake --build build-cov --target test_fortran_orm_c --parallel
-          ./build-cov/test_fortran_orm_c
-          python3 scripts/generate_undercovered.py --check --cov-dir build-cov
+          if [ "${RUN_COV}" = "true" ]; then
+            bash scripts/run_coverage.sh
+          fi
+          git diff --exit-code
 
-      - name: Run AddressSanitizer + UndefinedBehaviorSanitizer suite
+      - name: Build, test & verify 12-era dialect compliance (Windows MSYS2 MINGW64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
         run: |
-          cmake -S . -B build-asan -G Ninja -DFORTRAN_ORM_ENABLE_ASAN=ON -DFORTRAN_ORM_BUILD_EXAMPLES=OFF -DFORTRAN_ORM_C_ORM_DIR="$PWD/build/_deps/c_orm-src"
-          cmake --build build-asan --target test_fortran_orm_c --parallel
-          ./build-asan/test_fortran_orm_c
+          set -euo pipefail
+          cmake -S . -B build-mingw -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFORTRAN_ORM_BUILD_TESTS=ON \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=ON
+          cmake --build build-mingw --parallel
+          ctest --test-dir build-mingw --output-on-failure -j4
+          python3 -B scripts/check_fortran_era_compliance.py
+          python3 -B scripts/check_no_panics.py
+
+  # ============================================================================
+  # STAGE 3 — MULTI-PLATFORM RELEASE PACKAGING & GITHUB RELEASES (ON v* TAGS)
+  # ============================================================================
+  package-release:
+    name: "Package Release (${{ matrix.target }})"
+    needs:
+      - lint
+      - test
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: macos-arm64
+            runner: macos-latest
+          - target: windows-x86_64-mingw
+            runner: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="${INPUT_TAG}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential gfortran libsqlite3-dev libssl-dev ninja-build cmake
+
+      - name: Install toolchain (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+
+      - name: Setup MSYS2 MinGW64 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-gcc-fortran
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-sqlite3
+            zip
+
+      - name: Build, test & stage release SDK (Linux & macOS)
+        if: runner.os != 'Windows'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET_NAME: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="fortran-orm-${TAG}-${TARGET_NAME}"
+          STAGE_DIR="${RUNNER_TEMP}/${PKG_NAME}"
+          cmake -S . -B build-rel -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFORTRAN_ORM_BUILD_TESTS=ON \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+          cmake --build build-rel --parallel
+          ctest --test-dir build-rel --output-on-failure -j4
+          cmake --install build-rel --prefix "${STAGE_DIR}"
+          cp LICENSE-APACHE LICENSE-MIT README.md ARCHITECTURE.md USAGE.md "${STAGE_DIR}/"
+          mkdir -p release-dist
+          tar -C "${RUNNER_TEMP}" -czf "release-dist/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+          (
+            cd release-dist
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "${PKG_NAME}.tar.gz" > "${PKG_NAME}.tar.gz.sha256"
+            else
+              shasum -a 256 "${PKG_NAME}.tar.gz" > "${PKG_NAME}.tar.gz.sha256"
+            fi
+          )
+
+      - name: Build, test & stage release SDK (Windows MinGW64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET_NAME: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="fortran-orm-${TAG}-${TARGET_NAME}"
+          STAGE_DIR="${PWD}/stage/${PKG_NAME}"
+          cmake -S . -B build-rel -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFORTRAN_ORM_BUILD_TESTS=ON \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+          cmake --build build-rel --parallel
+          ctest --test-dir build-rel --output-on-failure -j4
+          cmake --install build-rel --prefix "${STAGE_DIR}"
+          cp LICENSE-APACHE LICENSE-MIT README.md ARCHITECTURE.md USAGE.md "${STAGE_DIR}/"
+          mkdir -p release-dist
+          (
+            cd stage
+            zip -rq "../release-dist/${PKG_NAME}.zip" "${PKG_NAME}"
+          )
+          (
+            cd release-dist
+            sha256sum "${PKG_NAME}.zip" > "${PKG_NAME}.zip.sha256"
+          )
+
+      - name: Upload packaged release artifact (${{ matrix.target }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: release-dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  github-release:
+    name: "Publish GitHub Release"
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - package-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tag for clean source archive
+        uses: actions/checkout@v7
+
+      - name: Download all packaged platform artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate source tarball, verify checksums & write SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p release-assets
+          git archive --format=tar.gz \
+            --prefix="fortran-orm-${TAG}-src/" \
+            -o "release-assets/fortran-orm-${TAG}-src.tar.gz" HEAD
+          (
+            cd release-assets
+            sha256sum "fortran-orm-${TAG}-src.tar.gz" > "fortran-orm-${TAG}-src.tar.gz.sha256"
+            sha256sum -c ./*.sha256
+            rm -f SHA256SUMS.txt
+            for asset in *; do
+              case "${asset}" in
+                *.sha256|SHA256SUMS.txt) continue ;;
+              esac
+              if [ -f "${asset}" ]; then
+                sha256sum "${asset}" >> SHA256SUMS.txt
+              fi
+            done
+            sort -k2 -o SHA256SUMS.txt SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Create GitHub Release & upload assets
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "fortran-orm ${{ github.ref_name }}"
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/fortran-orm-*
+            release-assets/*.sha256
+            release-assets/SHA256SUMS.txt

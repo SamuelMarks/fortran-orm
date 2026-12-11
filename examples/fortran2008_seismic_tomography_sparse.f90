@@ -1,4 +1,5 @@
 !> @file fortran2008_seismic_tomography_sparse.f90
+!> @module csr_sirt_f2008_mod
 !> @brief ISO/IEC 1539-1:2010 Fortran 2008 cross-borehole Compressed Sparse Row
 !> (CSR) seismic ray-path tomography with generic `CONTIGUOUS` vectors &
 !> padded leading-dimension submatrices.

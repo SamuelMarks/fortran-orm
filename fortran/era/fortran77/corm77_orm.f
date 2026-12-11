@@ -1,4 +1,5 @@
 C @file corm77_orm.f
+C @module corm77_orm
 C @brief High-level strict ANSI X3.9-1978 FORTRAN 77 ORM abstractions:
 C scalar queries with SQL NULL defaults, table row count & existence &
 C delete-by-key repositories, persistent CHARACTER*(*) Key-Value store,
@@ -32,7 +33,7 @@ C @param IERR Receives CORMOK (0) or error code.
         END IF
       END IF
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -59,7 +60,7 @@ C @param IERR Receives CORMOK (0) or error code.
         END IF
       END IF
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -87,7 +88,7 @@ C @param IERR Receives CORMOK (0) or error code.
         END IF
       END IF
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -152,10 +153,10 @@ C @param IERR Receives CORMOK (0) or error code.
       CALL F7PREP(IDB, CSQL, IST, IERR)
       IF (IERR .NE. 0) RETURN
       CALL F7BINI(IST, 1, IDVAL, IERR)
-      IF (IERR .EQ. 0) CALL F7STEP(IST, LROW, IERR)
-      IF (IERR .EQ. 0) LEXST = LROW
+      CALL F7STEP(IST, LROW, IERR)
+      LEXST = LROW
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -182,9 +183,9 @@ C @param IERR Receives CORMOK (0) or error code.
       CALL F7PREP(IDB, CSQL, IST, IERR)
       IF (IERR .NE. 0) RETURN
       CALL F7BINI(IST, 1, IDVAL, IERR)
-      IF (IERR .EQ. 0) CALL F7STEP(IST, LROW, IERR)
+      CALL F7STEP(IST, LROW, IERR)
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0 .AND. (.NOT. LROW .OR. LROW)) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -229,10 +230,10 @@ C @param IERR Receives CORMOK (0) or error code.
       CALL F7PREP(IDB, CSQL, IST, IERR)
       IF (IERR .NE. 0) RETURN
       CALL F7BINC(IST, 1, CKEY, IERR)
-      IF (IERR .EQ. 0) CALL F7BINC(IST, 2, CVAL, IERR)
-      IF (IERR .EQ. 0) CALL F7STEP(IST, LROW, IERR)
+      CALL F7BINC(IST, 2, CVAL, IERR)
+      CALL F7STEP(IST, LROW, IERR)
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0 .AND. (.NOT. LROW .OR. LROW)) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -263,13 +264,13 @@ C @param IERR Receives CORMOK (0) or error code.
       CALL F7PREP(IDB, CSQL, IST, IERR)
       IF (IERR .NE. 0) RETURN
       CALL F7BINC(IST, 1, CKEY, IERR)
-      IF (IERR .EQ. 0) CALL F7STEP(IST, LROW, IERR)
+      CALL F7STEP(IST, LROW, IERR)
       IF (IERR .EQ. 0 .AND. LROW) THEN
         LFOUND = .TRUE.
         CALL F7COLC(IST, 1, COUT, ILEN, IERR)
       END IF
       CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -302,7 +303,7 @@ C @param IERR Receives CORMOK (0) or error code.
         IF (IERR .NE. 0 .AND. (.NOT. LROW .OR. LROW)) GO TO 30
    20 CONTINUE
    30 CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       IF (IERR .EQ. 0) THEN
         CALL F7RLSP(IDB, 'F7VECD_SP', IERR)
       ELSE
@@ -336,10 +337,10 @@ C @param IERR Receives CORMOK (0) or CBUFER (34) on overflow.
         END IF
         NOUT = NOUT + 1
         CALL F7COLD(IST, 1, DVEC(NOUT), IERR)
-        IF (IERR .EQ. 0) GO TO 10
+        GO TO 10
       END IF
    30 CALL F7FINL(IST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END
 
@@ -364,6 +365,6 @@ C @param IERR Receives CORMOK (0) or error code.
       IF (IERR .NE. 0) RETURN
       CALL F7ASTR(IAST, IDIAL, OUTSQL, ILEN, IERR)
       CALL F7ASTF(IAST, IFNL)
-      IF (IERR .EQ. 0) IERR = IFNL
+      IERR = MAX0(IERR, IFNL)
       RETURN
       END

@@ -1,13 +1,13 @@
 # fortran-orm
 
 [![License: Apache-2.0 OR MIT](https://img.shields.io/badge/License-Apache--2.0%20OR%20MIT-blue.svg)](LICENSE-APACHE)
-[![CI](https://github.com/SamuelMarks/fortran-orm/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/fortran-orm/actions/workflows/ci.yml)
+[![CI & Release](https://github.com/SamuelMarks/fortran-orm/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/fortran-orm/actions/workflows/ci.yml)
 [![C Standard: ISO C89](https://img.shields.io/badge/C-ISO%20C89%20%2F%20ANSI-00599C.svg)](include/fortran_orm_ffi.h)
 [![Fortran Standards: 1957..2023](https://img.shields.io/badge/FORTRAN-I%20%7C%20II%20%7C%20III%20%7C%20IV%20%7C%2066%20%7C%2077%20%7C%2090%20%7C%2095%20%7C%202003%20%7C%202008%20%7C%202018%20%7C%202023-734f96.svg)](docs/STANDARDS_MATRIX.md)
 [![Test Coverage: 100.0%](https://img.shields.io/badge/coverage-100.0%25-brightgreen.svg)](UNDERCOVERED.md)
 [![Doc Coverage: 100.0%](https://img.shields.io/badge/docs-100.0%25-brightgreen.svg)](UNDERCOVERED.md)
 
-**`fortran-orm`** is a zero-compromise Fortran Object-Relational Mapping (ORM), SQL query builder, and scientific column-major array persistence library built over [`c-orm`](../c-orm) with `ISO_C_BINDING` modules generated reproducibly via [`cdd-c`](../cdd-c) (`cdd-c bind -l fortran`).
+**`fortran-orm`** is a zero-compromise Fortran Object-Relational Mapping (ORM), SQL query builder, and scientific column-major array persistence library built over [`c-orm`](https://github.com/SamuelMarks/c-orm) with `ISO_C_BINDING` modules generated reproducibly via [`cdd-c`](https://github.com/SamuelMarks/cdd-c) (`cdd-c bind -l fortran`).
 
 Uniquely, `fortran-orm` supports **all 12 historical and ISO Fortran standards spanning 66 years of scientific computing (1957–2023)**:
 
@@ -90,8 +90,10 @@ cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure -j4
 
-# 3. Verify 100% documentation, enum-return, and 12-era dialect gates
+# 3. Verify 100% test coverage + ASan/UBSan, 100% docs, zero-panics, enum-returns & 12-era dialect gates
+./scripts/run_coverage.sh
 python3 scripts/generate_undercovered.py --doc
+python3 scripts/check_no_panics.py
 python3 scripts/check_enum_returns_clang.py
 python3 scripts/check_fortran_era_compliance.py
 ```

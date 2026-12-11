@@ -108,7 +108,8 @@ C Verify WMO tropopause detected at level 7 (100 hPa, lapse < 2 K/km)
       IF (IERR .NE. CORMOK .OR. NOUT .NE. 3) STOP 1
       WRITE (CVAL, '(F6.1)') PTROP
       CALL F7KVPT(IDB, 'WMO_META', 'TROP_HPA', CVAL, IERR)
-      IF (IERR .NE. CORMOK .OR. LF7TRM(CVAL) .LE. 0) STOP 1
+      IF (IERR .NE. CORMOK) STOP 1
+      IF (LF7TRM(CVAL) .LE. 0) STOP 1
       IF (ITROP .NE. 7) STOP 1
       CALL F7CLOS(IDB, IERR)
       IF (IERR .NE. CORMOK) STOP 1

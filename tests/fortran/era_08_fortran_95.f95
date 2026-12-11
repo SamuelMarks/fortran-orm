@@ -122,6 +122,9 @@ PROGRAM era_08_fortran_95
   g_in%cells(:, 3) = (/ 5.0D0, 6.0D0 /)
   CALL corm_f95_grid_save(bad_db, "mesh95", g_in, rc)
   IF (corm_f95_is_ok(rc)) STOP 1
+  CALL corm_f95_exec(db, "CREATE VIEW bad_v95 AS SELECT 1 AS ix", rc)
+  CALL corm_f95_grid_save(db, "bad_v95", g_in, rc)
+  IF (corm_f95_is_ok(rc)) STOP 1
   CALL corm_f95_grid_save(db, "mesh95", g_in, rc)
   IF (corm_f95_is_err(rc)) STOP 1
 
@@ -135,6 +138,7 @@ PROGRAM era_08_fortran_95
   CALL corm_f95_grid_load(db, "mesh95", g_out, rc)
   IF (corm_f95_is_err(rc)) STOP 1
   IF (MAXVAL(ABS(g_out%cells - g_in%cells)) > 1.0D-12) STOP 1
+  CALL corm_f95_grid_free(g_in)
   CALL corm_f95_grid_free(g_in)
   CALL corm_f95_grid_free(g_out)
 

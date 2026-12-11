@@ -40,27 +40,48 @@ MODULE fortran_orm_f2003
   !> @type orm_db_t
   !> @brief RAII Fortran 2003 database connection class.
   TYPE, PUBLIC :: orm_db_t
+    !> @brief Underlying C89 `fortran_orm_db_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
+    !> @brief `.TRUE.` when leased from `orm_pool_t` (skipping auto-disconnect).
     LOGICAL :: from_pool = .FALSE.
   CONTAINS
+    !> @brief Opens a database connection URL on this handle.
     PROCEDURE :: open => db_open
+    !> @brief Disconnects and resets this database handle.
     PROCEDURE :: close => db_close
+    !> @brief Returns `.TRUE.` when the underlying C handle is active.
     PROCEDURE :: is_open => db_is_open
+    !> @brief Executes a DDL or DML SQL statement directly.
     PROCEDURE :: exec => db_exec
+    !> @brief Begins a database transaction.
     PROCEDURE :: tx_begin => db_tx_begin
+    !> @brief Commits the active database transaction.
     PROCEDURE :: tx_commit => db_tx_commit
+    !> @brief Rolls back the active database transaction.
     PROCEDURE :: tx_rollback => db_tx_rollback
+    !> @brief Creates a named SQL transaction savepoint.
     PROCEDURE :: savepoint => db_savepoint
+    !> @brief Releases a named SQL transaction savepoint.
     PROCEDURE :: release_sp => db_release_sp
+    !> @brief Rolls back to a named SQL transaction savepoint.
     PROCEDURE :: rollback_sp => db_rollback_sp
+    !> @brief Retrieves the last driver error message as an allocatable string.
     PROCEDURE :: last_error => db_last_error
+    !> @brief Retrieves the last executed SQL trace string.
     PROCEDURE :: last_trace => db_last_trace
+    !> @brief Retrieves the 64-bit rowid of the most recent INSERT.
     PROCEDURE :: last_rowid => db_last_rowid
+    !> @brief Enables the per-connection LRU prepared-statement cache.
     PROCEDURE :: enable_cache => db_enable_cache
+    !> @brief Configures session timezone offset and IANA zone name.
     PROCEDURE :: set_timezone => db_set_timezone
+    !> @brief Sets the slow-query telemetry logging threshold in milliseconds.
     PROCEDURE :: set_slow_ms => db_set_slow_ms
+    !> @brief Snapshots per-connection telemetry statistics.
     PROCEDURE :: telemetry => db_telemetry
+    !> @brief Escapes a SQL string literal using driver quoting rules.
     PROCEDURE :: escape_str => db_escape_str
+    !> @brief Automatic RAII destructor disconnecting unpooled handles on scope exit.
     FINAL :: db_finalize_raii
   END TYPE orm_db_t
 
@@ -68,115 +89,196 @@ MODULE fortran_orm_f2003
   !> @brief RAII Fortran 2003 prepared statement class with 1-based indexing
   !> and generic `bind` / `col` overloads.
   TYPE, PUBLIC :: orm_stmt_t
+    !> @brief Underlying C89 `fortran_orm_stmt_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Compiles a parameterized SQL query on `db`.
     PROCEDURE :: prepare => stmt_prepare
+    !> @brief Compiles or reuses an LRU-cached parameterized SQL statement.
     PROCEDURE :: prepare_cached => stmt_prepare_cached
+    !> @brief Binds a 32-bit integer to 1-based parameter `param_idx`.
     PROCEDURE :: bind_i32 => stmt_bind_i32
+    !> @brief Binds a 64-bit integer to 1-based parameter `param_idx`.
     PROCEDURE :: bind_i64 => stmt_bind_i64
+    !> @brief Binds a 32-bit IEEE float to 1-based parameter `param_idx`.
     PROCEDURE :: bind_f32 => stmt_bind_f32
+    !> @brief Binds a 64-bit IEEE double to 1-based parameter `param_idx`.
     PROCEDURE :: bind_f64 => stmt_bind_f64
+    !> @brief Binds a Fortran `LOGICAL` flag to 1-based parameter `param_idx`.
     PROCEDURE :: bind_logical => stmt_bind_logical
+    !> @brief Binds a right-trimmed `CHARACTER` string to `param_idx`.
     PROCEDURE :: bind_str => stmt_bind_str
+    !> @brief Binds an untrimmed raw `CHARACTER` buffer to `param_idx`.
     PROCEDURE :: bind_str_raw => stmt_bind_str_raw
+    !> @brief Binds a 38-digit `fortran_orm_decimal` POD to `param_idx`.
     PROCEDURE :: bind_decimal => stmt_bind_decimal
+    !> @brief Binds SQL `NULL` to 1-based parameter `param_idx`.
     PROCEDURE :: bind_null => stmt_bind_null
     GENERIC :: bind => bind_i32, bind_i64, bind_f32, bind_f64, &
                        bind_logical, bind_str, bind_decimal
+    !> @brief Advances statement execution by one row.
     PROCEDURE :: step => stmt_step
+    !> @brief Resets a prepared statement for re-binding and re-execution.
     PROCEDURE :: reset => stmt_reset
+    !> @brief Retrieves the number of result columns on this statement.
     PROCEDURE :: col_count => stmt_col_count
+    !> @brief Retrieves the 1-based column name as an allocatable string.
     PROCEDURE :: col_name => stmt_col_name
+    !> @brief Checks whether 1-based column `col_idx` is SQL `NULL`.
     PROCEDURE :: col_is_null => stmt_col_is_null
+    !> @brief Reads 1-based column `col_idx` as a 32-bit integer.
     PROCEDURE :: col_i32 => stmt_col_i32
+    !> @brief Reads 1-based column `col_idx` as a 64-bit integer.
     PROCEDURE :: col_i64 => stmt_col_i64
+    !> @brief Reads 1-based column `col_idx` as a 32-bit IEEE float.
     PROCEDURE :: col_f32 => stmt_col_f32
+    !> @brief Reads 1-based column `col_idx` as a 64-bit IEEE double.
     PROCEDURE :: col_f64 => stmt_col_f64
+    !> @brief Reads 1-based column `col_idx` as a Fortran `LOGICAL`.
     PROCEDURE :: col_logical => stmt_col_logical
+    !> @brief Reads 1-based column `col_idx` into an allocatable string.
     PROCEDURE :: col_str => stmt_col_str
+    !> @brief Reads 1-based column `col_idx` into a 38-digit decimal POD.
     PROCEDURE :: col_decimal => stmt_col_decimal
     GENERIC :: col => col_i32, col_i64, col_f32, col_f64, &
                       col_logical, col_str, col_decimal
+    !> @brief Finalizes and releases the underlying statement handle.
     PROCEDURE :: close => stmt_close
+    !> @brief Automatic RAII destructor finalizing open statements on scope exit.
     FINAL :: stmt_finalize_raii
   END TYPE orm_stmt_t
 
   !> @type orm_pool_t
   !> @brief RAII Fortran 2003 thread-safe connection pool class.
   TYPE, PUBLIC :: orm_pool_t
+    !> @brief Underlying C89 `fortran_orm_pool_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Initializes a bounded database connection pool.
     PROCEDURE :: init => pool_init
+    !> @brief Leases a pooled `orm_db_t` connection handle.
     PROCEDURE :: acquire => pool_acquire
+    !> @brief Returns a leased `orm_db_t` connection back to the pool.
     PROCEDURE :: release => pool_release
+    !> @brief Snapshots pool utilization and wait-time telemetry.
     PROCEDURE :: telemetry => pool_telemetry
+    !> @brief Closes all pooled connections and destroys the pool.
     PROCEDURE :: destroy => pool_destroy
+    !> @brief Automatic RAII destructor tearing down the pool on scope exit.
     FINAL :: pool_finalize_raii
   END TYPE orm_pool_t
 
   !> @type orm_rs_t
   !> @brief RAII Fortran 2003 dynamic abstract result-set class.
   TYPE, PUBLIC :: orm_rs_t
+    !> @brief Underlying C89 `fortran_orm_rs_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Executes a dynamic schema-less SQL query into this result set.
     PROCEDURE :: query => rs_query
+    !> @brief Returns the number of hydrated rows.
     PROCEDURE :: row_count => rs_row_count
+    !> @brief Returns the number of columns on 1-based `row_idx`.
     PROCEDURE :: col_count => rs_col_count
+    !> @brief Returns the 1-based column name as an allocatable string.
     PROCEDURE :: col_name => rs_col_name
+    !> @brief Checks whether cell `(row_idx, col_idx)` is SQL `NULL`.
     PROCEDURE :: is_null => rs_is_null
+    !> @brief Reads cell `(row_idx, col_idx)` as a 64-bit integer.
     PROCEDURE :: get_i64 => rs_get_i64
+    !> @brief Reads cell `(row_idx, col_idx)` as a 64-bit IEEE double.
     PROCEDURE :: get_f64 => rs_get_f64
+    !> @brief Reads cell `(row_idx, col_idx)` into an allocatable string.
     PROCEDURE :: get_str => rs_get_str
+    !> @brief Serializes the entire result set into an RFC 8259 JSON array string.
     PROCEDURE :: to_json => rs_to_json
+    !> @brief Releases the hydrated abstract result-set memory.
     PROCEDURE :: free => rs_free
+    !> @brief Automatic RAII destructor freeing the result set on scope exit.
     FINAL :: rs_finalize_raii
   END TYPE orm_rs_t
 
   !> @type orm_ast_t
   !> @brief RAII Fortran 2003 arena-backed fluent SQL AST builder class.
   TYPE, PUBLIC :: orm_ast_t
+    !> @brief Underlying C89 `fortran_orm_ast_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Initializes a `SELECT` AST rooted at `table_name`.
     PROCEDURE :: select_from => ast_select_from
+    !> @brief Initializes an `INSERT INTO` AST for `table_name`.
     PROCEDURE :: insert_into => ast_insert_into
+    !> @brief Initializes an `UPDATE` AST for `table_name`.
     PROCEDURE :: update_table => ast_update_table
+    !> @brief Initializes a `DELETE FROM` AST for `table_name`.
     PROCEDURE :: delete_from => ast_delete_from
+    !> @brief Marks a `SELECT` AST query as `DISTINCT`.
     PROCEDURE :: distinct => ast_distinct
+    !> @brief Appends a 64-bit integer comparison `WHERE`/`AND` predicate.
     PROCEDURE :: where_i64 => ast_where_i64
+    !> @brief Appends a quoted string comparison `WHERE`/`AND` predicate.
     PROCEDURE :: where_str => ast_where_str
+    !> @brief Appends a typed `JOIN ... ON` clause to the AST.
     PROCEDURE :: join => ast_join
+    !> @brief Sets `GROUP BY` and optional `HAVING` clauses.
     PROCEDURE :: group_having => ast_group_having
+    !> @brief Sets `ORDER BY`, `LIMIT`, and `OFFSET` clauses.
     PROCEDURE :: order_limit => ast_order_limit
+    !> @brief Assigns a 64-bit integer column value for `INSERT`/`UPDATE`.
     PROCEDURE :: set_i64 => ast_set_i64
+    !> @brief Assigns a string literal column value for `INSERT`/`UPDATE`.
     PROCEDURE :: set_str => ast_set_str
+    !> @brief Configures `RETURNING` projection and pessimistic row lock mode.
     PROCEDURE :: returning_lock => ast_returning_lock
+    !> @brief Compiles the AST into dialect-specific SQL text.
     PROCEDURE :: to_sql => ast_to_sql
+    !> @brief Compiles and executes a DML AST directly on `db`.
     PROCEDURE :: exec => ast_exec
+    !> @brief Compiles and executes a `SELECT` AST into an `orm_rs_t`.
     PROCEDURE :: query_rs => ast_query_rs
+    !> @brief Releases the arena-backed AST builder handle.
     PROCEDURE :: free => ast_free
+    !> @brief Automatic RAII destructor freeing the AST arena on scope exit.
     FINAL :: ast_finalize_raii
   END TYPE orm_ast_t
 
   !> @type orm_schema_t
   !> @brief RAII Fortran 2003 runtime BIND(C) struct reflection schema class.
   TYPE, PUBLIC :: orm_schema_t
+    !> @brief Underlying C89 `fortran_orm_schema_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Creates a runtime struct reflection schema for `table_name`.
     PROCEDURE :: create => schema_create
+    !> @brief Registers a `BIND(C)` struct field column descriptor and byte offset.
     PROCEDURE :: add_col => schema_add_col
+    !> @brief Registers a foreign-key association on this schema.
     PROCEDURE :: add_relation => schema_add_relation
+    !> @brief Renders dialect-specific `CREATE TABLE` DDL into an allocatable string.
     PROCEDURE :: build_ddl => schema_build_ddl
+    !> @brief Executes `CREATE TABLE IF NOT EXISTS` for this schema on `db`.
     PROCEDURE :: create_table => schema_create_table
+    !> @brief Inserts a `C_LOC(struct)` record instance into `db`.
     PROCEDURE :: insert_ptr => schema_insert_ptr
+    !> @brief Upserts a `C_LOC(struct)` record using dialect conflict resolution.
     PROCEDURE :: upsert_ptr => schema_upsert_ptr
+    !> @brief Updates a `C_LOC(struct)` record by primary key.
     PROCEDURE :: update_ptr => schema_update_ptr
+    !> @brief Updates a `C_LOC(struct)` record with optimistic version checking.
     PROCEDURE :: update_opt_ptr => schema_update_opt_ptr
+    !> @brief Hydrates a `C_LOC(struct)` record by 32-bit integer primary key.
     PROCEDURE :: find_i32_ptr => schema_find_i32_ptr
+    !> @brief Hydrates a `C_LOC(struct)` record with pessimistic `FOR UPDATE` lock.
     PROCEDURE :: find_lock_ptr => schema_find_lock_ptr
+    !> @brief Checks whether a record with 32-bit primary key `pk_val` exists.
     PROCEDURE :: exists_i32 => schema_exists_i32
+    !> @brief Deletes a record by 32-bit integer primary key.
     PROCEDURE :: delete_i32 => schema_delete_i32
+    !> @brief Hydrates all rows into a contiguous `C_LOC(array)` struct buffer.
     PROCEDURE :: find_all_ptr => schema_find_all_ptr
+    !> @brief Releases all metadata arrays owned by this schema.
     PROCEDURE :: free => schema_free
+    !> @brief Automatic RAII destructor releasing schema metadata on scope exit.
     FINAL :: schema_finalize_raii
   END TYPE orm_schema_t
 
@@ -1583,11 +1685,8 @@ CONTAINS
     CHARACTER(LEN=40, KIND=C_CHAR) :: buf
     INTEGER(C_INT32_T) :: out_n
     out_n = 0_C_INT32_T
-    out_uuid = ""
     rc = fortran_orm_uuid_v4(buf, 40_C_INT32_T, out_n)
-    IF (rc == FORTRAN_ORM_OK .AND. out_n > 0_C_INT32_T) THEN
-      out_uuid = buf(1:out_n)
-    END IF
+    out_uuid = buf(1:out_n)
   END FUNCTION corm_f2003_uuid_v4
 
   !> @brief Queries the semantic version of `fortran-orm`.
@@ -1599,11 +1698,8 @@ CONTAINS
     CHARACTER(LEN=32, KIND=C_CHAR) :: buf
     INTEGER(C_INT32_T) :: out_n
     out_n = 0_C_INT32_T
-    out_ver = ""
     rc = fortran_orm_version(buf, 32_C_INT32_T, out_n)
-    IF (rc == FORTRAN_ORM_OK .AND. out_n > 0_C_INT32_T) THEN
-      out_ver = buf(1:out_n)
-    END IF
+    out_ver = buf(1:out_n)
   END FUNCTION corm_f2003_version
 
   !> @brief Formats a `fortran_orm_error_t` status code into its symbolic name.
@@ -1617,11 +1713,8 @@ CONTAINS
     CHARACTER(LEN=64, KIND=C_CHAR) :: buf
     INTEGER(C_INT32_T) :: out_n
     out_n = 0_C_INT32_T
-    out_name = ""
     rc = fortran_orm_error_name(err_code, buf, 64_C_INT32_T, out_n)
-    IF (rc == FORTRAN_ORM_OK .AND. out_n > 0_C_INT32_T) THEN
-      out_name = buf(1:out_n)
-    END IF
+    out_name = buf(1:out_n)
   END FUNCTION corm_f2003_error_name
 
 END MODULE fortran_orm_f2003

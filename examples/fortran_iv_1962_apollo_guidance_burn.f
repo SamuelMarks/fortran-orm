@@ -60,7 +60,8 @@ C "SELECT SUM(X) FROM " -> let's size ISUMQ: "SELECT SUM(P) FROM B" = 20
       DATA ITAG /77, 67, 67, 49/
       IDB = 0
       CALL F4OA1(IAURL, 8, IDB, LOK)
-      IF (.NOT. LOK .OR. .NOT. LF4LIV(IDB)) STOP 1
+      IF (.NOT. LOK) STOP 1
+      IF (.NOT. LF4LIV(IDB)) STOP 1
       CALL F4EXA1(IDB, IVDDL, 18, LOK)
       IF (.NOT. LOK) STOP 1
       CALL F4EXA1(IDB, IADDL, 23, LOK)

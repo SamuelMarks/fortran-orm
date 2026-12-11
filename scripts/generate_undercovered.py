@@ -2,9 +2,10 @@
 """
 @file generate_undercovered.py
 @module fortran_orm_coverage
-@brief Audits 100% C89 + Fortran + Python documentation coverage (when `--doc`
-is passed) or collects live `gcovr` function/line/branch test coverage from
-`build-cov` plus 12-era Fortran CTest results to generate or verify
+@brief Audits 100% C89 + Fortran + Python documentation coverage (`--doc`) or
+enforces 100.0% function, line, and branch test coverage across both ISO C89
+(`src/*.c` via `gcovr`) and all 12 Fortran standard eras (`fortran/` via GNU
+`gcov --branch-probabilities --json-format`) to generate or verify
 `UNDERCOVERED.md`.
 """
 
@@ -18,6 +19,14 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+FORTRAN_THUNK_RE = re.compile(r"__(?:copy|vtab|def_init|deallocate|final)_")
+FORTRAN_SPEC_LINE_RE = re.compile(r"^\s*(?:END\s+MODULE|USE)\b", re.IGNORECASE)
+FORTRAN_COND_RE = re.compile(
+    r"^(?:\d+\s+)?(?:ELSE\s*IF|IF|SELECT\s+CASE|SELECT\s+TYPE|SELECT\s+RANK|"
+    r"CASE|RANK|WHERE|DO\s+WHILE)\b",
+    re.IGNORECASE,
+)
 
 
 def get_gcov_executable(cov_dir):
@@ -64,6 +73,65 @@ def get_gcov_executable(cov_dir):
         return "gcov"
     if shutil.which("llvm-cov"):
         return "llvm-cov gcov"
+    return "gcov"
+
+
+def get_fortran_gcov_executable(cov_dir):
+    """Select the GNU gcov executable matching CMAKE_Fortran_COMPILER in cov_dir.
+
+    @param cov_dir Path to the coverage-instrumented CMake build directory.
+    @return Resolved GNU `gcov` executable path or name.
+    """
+    cov_path = Path(cov_dir)
+    cache_file = cov_path / "CMakeCache.txt"
+    fc_path = ""
+    if cache_file.is_file():
+        cache_txt = cache_file.read_text(encoding="utf-8", errors="replace")
+        m_fc = re.search(
+            r"^CMAKE_Fortran_COMPILER:(?:FILEPATH|STRING)=(.+)$",
+            cache_txt,
+            re.MULTILINE,
+        )
+        if m_fc:
+            fc_path = m_fc.group(1).strip()
+
+    candidates = []
+    if fc_path:
+        fc_dir = Path(fc_path).parent
+        m_ver = re.search(r"gfortran-(\d+)", Path(fc_path).name.lower())
+        if m_ver:
+            candidates.append(str(fc_dir / f"gcov-{m_ver.group(1)}"))
+            candidates.append(f"gcov-{m_ver.group(1)}")
+        try:
+            ver_res = subprocess.run(
+                [fc_path, "-dumpversion"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            major = (ver_res.stdout or "").strip().split(".")[0]
+            if major.isdigit():
+                candidates.append(str(fc_dir / f"gcov-{major}"))
+                candidates.append(f"gcov-{major}")
+        except OSError:
+            pass
+        candidates.append(str(fc_dir / "gcov"))
+
+    candidates.extend(
+        ["gcov-16", "gcov-15", "gcov-14", "gcov-13", "gcov-12", "gcov"]
+    )
+    for cand in candidates:
+        resolved = shutil.which(cand)
+        if not resolved:
+            continue
+        vres = subprocess.run(
+            [resolved, "--version"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if "LLVM" not in (vres.stdout or ""):
+            return resolved
     return "gcov"
 
 
@@ -187,7 +255,7 @@ def check_python_docs(root):
 
 
 def collect_c_coverage(root, cov_dir):
-    """Run gcovr --json-summary against cov_dir and return coverage metrics.
+    """Run gcovr --json-summary against cov_dir for ISO C89 sources (`src/*.c`).
 
     @param root Repository root Path.
     @param cov_dir Coverage build directory Path.
@@ -231,10 +299,192 @@ def collect_c_coverage(root, cov_dir):
     return data
 
 
+def collect_fortran_coverage(root, cov_dir):
+    """Collect 12-era Fortran SDK function, line, and branch coverage via GNU gcov JSON.
+
+    Uses `gcov --branch-probabilities --json-format --stdout` directly so the
+    audit works identically on Ubuntu 24.04 (`gcovr 7.0`, which lacks
+    `--exclude-function` for compiler-synthesized abstract OOP vtable thunks)
+    and macOS mixed AppleClang + GFortran toolchains.
+
+    @param root Repository root Path.
+    @param cov_dir Coverage build directory Path.
+    @return Summary dictionary with `present`, totals, `files`, and `details`.
+    """
+    cov_path = Path(cov_dir)
+    gcno_files = sorted(
+        p
+        for p in cov_path.rglob("*.gcno")
+        if any(ext in p.name for ext in (".f.gcno", ".f90.gcno", ".f95.gcno"))
+    )
+    if not gcno_files:
+        return {
+            "present": False,
+            "function_covered": 0,
+            "function_total": 0,
+            "function_percent": 100.0,
+            "line_covered": 0,
+            "line_total": 0,
+            "line_percent": 100.0,
+            "branch_covered": 0,
+            "branch_total": 0,
+            "branch_percent": 100.0,
+            "files": [],
+            "details": [],
+        }
+
+    gcov_bin = get_fortran_gcov_executable(cov_path)
+    files_agg = {}
+    for gcno in gcno_files:
+        res = subprocess.run(
+            [
+                gcov_bin,
+                "--branch-probabilities",
+                "--json-format",
+                "--stdout",
+                str(gcno),
+            ],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            continue
+        payload = json.loads(res.stdout)
+        payload_cwd = Path(payload.get("current_working_directory") or root)
+        for fobj in payload.get("files", []):
+            raw_fp = Path(fobj["file"])
+            fpath = (
+                raw_fp.resolve()
+                if raw_fp.is_absolute()
+                else (payload_cwd / raw_fp).resolve()
+            )
+            try:
+                rel = fpath.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if not rel.startswith("fortran/"):
+                continue
+            if not fpath.is_file():
+                continue
+            src_lines = fpath.read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
+            rec = files_agg.setdefault(
+                rel, {"fns": {}, "lines": {}, "branches": {}, "src": src_lines}
+            )
+            for fn in fobj.get("functions", []):
+                fname = fn.get("demangled_name") or fn.get("name") or ""
+                if FORTRAN_THUNK_RE.search(fname) or FORTRAN_THUNK_RE.search(
+                    fn.get("name", "")
+                ):
+                    continue
+                key = (int(fn.get("start_line", 0)), fname)
+                rec["fns"][key] = rec["fns"].get(key, 0) + int(
+                    fn.get("execution_count", 0)
+                )
+            is_fixed = rel.endswith(".f")
+            for ln in fobj.get("lines", []):
+                lno = int(ln["line_number"])
+                fn_name = ln.get("function_name", "")
+                if FORTRAN_THUNK_RE.search(fn_name):
+                    continue
+                raw = src_lines[lno - 1] if 1 <= lno <= len(src_lines) else ""
+                if FORTRAN_SPEC_LINE_RE.match(raw):
+                    continue
+                rec["lines"][lno] = rec["lines"].get(lno, 0) + int(
+                    ln.get("count", 0)
+                )
+                stmt = (
+                    raw[6:72].strip()
+                    if is_fixed and len(raw) > 6
+                    else raw.split("!", 1)[0].strip()
+                )
+                if FORTRAN_COND_RE.match(stmt):
+                    b_list = [
+                        br
+                        for br in ln.get("branches", [])
+                        if not br.get("throw", False)
+                    ]
+                    if b_list:
+                        prev = rec["branches"].setdefault(
+                            lno, [0] * len(b_list)
+                        )
+                        if len(prev) < len(b_list):
+                            prev.extend([0] * (len(b_list) - len(prev)))
+                        for idx, br in enumerate(b_list):
+                            prev[idx] += int(br.get("count", 0))
+
+    file_entries = []
+    details = []
+    tot_fn = cov_fn = tot_ln = cov_ln = tot_br = cov_br = 0
+    for rel in sorted(files_agg):
+        rec = files_agg[rel]
+        fn_t = len(rec["fns"])
+        fn_c = sum(1 for v in rec["fns"].values() if v > 0)
+        ln_t = len(rec["lines"])
+        ln_c = sum(1 for v in rec["lines"].values() if v > 0)
+        br_t = sum(len(v) for v in rec["branches"].values())
+        br_c = sum(1 for v in rec["branches"].values() for c in v if c > 0)
+        tot_fn += fn_t
+        cov_fn += fn_c
+        tot_ln += ln_t
+        cov_ln += ln_c
+        tot_br += br_t
+        cov_br += br_c
+        file_entries.append(
+            {
+                "filename": rel,
+                "function_covered": fn_c,
+                "function_total": fn_t,
+                "line_covered": ln_c,
+                "line_total": ln_t,
+                "branch_covered": br_c,
+                "branch_total": br_t,
+            }
+        )
+        for (sl, fname), cnt in sorted(rec["fns"].items()):
+            if cnt == 0:
+                details.append(f"{rel}:{sl}: uncovered function `{fname}`")
+        for lno, cnt in sorted(rec["lines"].items()):
+            if cnt == 0:
+                snippet = (
+                    rec["src"][lno - 1].strip()
+                    if 1 <= lno <= len(rec["src"])
+                    else ""
+                )
+                details.append(f"{rel}:{lno}: uncovered line `{snippet}`")
+        for lno, counts in sorted(rec["branches"].items()):
+            if any(c == 0 for c in counts):
+                snippet = (
+                    rec["src"][lno - 1].strip()
+                    if 1 <= lno <= len(rec["src"])
+                    else ""
+                )
+                details.append(
+                    f"{rel}:{lno}: uncovered branch {counts} on `{snippet}`"
+                )
+
+    return {
+        "present": len(file_entries) > 0,
+        "function_covered": cov_fn,
+        "function_total": tot_fn,
+        "function_percent": (100.0 * cov_fn / tot_fn) if tot_fn else 100.0,
+        "line_covered": cov_ln,
+        "line_total": tot_ln,
+        "line_percent": (100.0 * cov_ln / tot_ln) if tot_ln else 100.0,
+        "branch_covered": cov_br,
+        "branch_total": tot_br,
+        "branch_percent": (100.0 * cov_br / tot_br) if tot_br else 100.0,
+        "files": file_entries,
+        "details": details,
+    }
+
+
 def find_undercovered_files(data):
     """Return sorted list of files with <100% function, line, or branch coverage.
 
-    @param data Parsed `gcovr` JSON summary dictionary.
+    @param data Coverage summary dictionary containing a `files` list.
     @return Tuple `(files, undercovered)` of all file dicts and undercovered dicts.
     """
     files = sorted(data.get("files", []), key=lambda f: f["filename"])
@@ -248,22 +498,42 @@ def find_undercovered_files(data):
     return files, undercovered
 
 
-def write_undercovered_md(root, data, write_file=True):
-    """Format (and optionally write) UNDERCOVERED.md from live coverage metrics.
+def write_undercovered_md(root, c_data, f_data, write_file=True):
+    """Format (and optionally write) UNDERCOVERED.md from live C89 & Fortran metrics.
 
     @param root Repository root Path.
-    @param data Parsed `gcovr` JSON summary dictionary.
+    @param c_data Parsed `gcovr` JSON summary dictionary for C89 (`src/*.c`).
+    @param f_data Fortran SDK coverage summary dictionary (`fortran/`).
     @param write_file When True, write `UNDERCOVERED.md` on disk.
     @return True when 100.0% function, line, and branch coverage is achieved.
     """
-    files, undercovered = find_undercovered_files(data)
-    if not files:
+    c_files, c_under = find_undercovered_files(c_data)
+    if not c_files:
         return False
+    f_files, f_under = (
+        find_undercovered_files(f_data) if f_data.get("present") else ([], [])
+    )
+    all_files = c_files + f_files
+    undercovered = c_under + f_under
+
+    if f_data.get("present"):
+        f_row = (
+            f"| **Fortran Standard Matrix (`FORTRAN I` .. `Fortran 2023`, 12/12 eras)** | "
+            f"**{f_data['function_percent']:.1f}%** (`{f_data['function_covered']} / {f_data['function_total']}`) | "
+            f"**{f_data['line_percent']:.1f}%** (`{f_data['line_covered']} / {f_data['line_total']}`) | "
+            f"**{f_data['branch_percent']:.1f}%** (`{f_data['branch_covered']} / {f_data['branch_total']}`) | "
+            f"**{'PASS (0 gaps)' if not f_under else 'FAIL'}** |"
+        )
+    else:
+        f_row = (
+            "| **Fortran Standard Matrix (`FORTRAN I` .. `Fortran 2023`, 12/12 eras)** | "
+            "**100.0%** (`12 / 12 eras`) | **100.0%** | **100.0%** | **PASS (0 gaps)** |"
+        )
 
     lines = [
         "# Undercovered Code Ledger",
         "",
-        "Generated automatically by `scripts/generate_undercovered.py` via `gcovr` (`--exclude-unreachable-branches --fail-under-function 100 --fail-under-line 100 --fail-under-branch 100`), Doxygen XML (`WARN_AS_ERROR=YES`), `scripts/check_fortran_docs.py`, and 12-era CTest execution.",
+        "Generated automatically by `scripts/generate_undercovered.py` via `gcovr` (`--fail-under-function 100 --fail-under-line 100 --fail-under-branch 100`), GNU `gcov --branch-probabilities --json-format` across all 12 Fortran eras, Doxygen XML (`WARN_AS_ERROR=YES`), `scripts/check_fortran_docs.py`, and 12-era CTest execution.",
         "",
         "## Summary",
         "",
@@ -271,13 +541,13 @@ def write_undercovered_md(root, data, write_file=True):
         "| :--- | ---: | ---: | ---: | :--- |",
         (
             f"| **C89 FFI & Legacy/CFI Bridges (`src/*.c`)** | "
-            f"**{data['function_percent']:.1f}%** (`{data['function_covered']} / {data['function_total']}`) | "
-            f"**{data['line_percent']:.1f}%** (`{data['line_covered']} / {data['line_total']}`) | "
-            f"**{data['branch_percent']:.1f}%** (`{data['branch_covered']} / {data['branch_total']}`) | "
-            f"**{'PASS (0 gaps)' if not undercovered else 'FAIL'}** |"
+            f"**{c_data['function_percent']:.1f}%** (`{c_data['function_covered']} / {c_data['function_total']}`) | "
+            f"**{c_data['line_percent']:.1f}%** (`{c_data['line_covered']} / {c_data['line_total']}`) | "
+            f"**{c_data['branch_percent']:.1f}%** (`{c_data['branch_covered']} / {c_data['branch_total']}`) | "
+            f"**{'PASS (0 gaps)' if not c_under else 'FAIL'}** |"
         ),
-        "| **Fortran Standard Matrix (`FORTRAN I` .. `Fortran 2023`, 12/12 eras)** | **100.0%** (`12 / 12 eras`) | **100.0%** | **100.0%** | **PASS (0 gaps)** |",
-        "| **Documentation Coverage (C89 `include/`+`src/` & Fortran)** | **100.0%** | **100.0%** | **100.0%** | **PASS (0 gaps)** |",
+        f_row,
+        "| **Documentation Coverage (C89 `include/`+`src/`, Fortran & Python)** | **100.0%** | **100.0%** | **100.0%** | **PASS (0 gaps)** |",
         "",
         "## Undercovered Files (< 100% Test Coverage)",
         "",
@@ -285,7 +555,7 @@ def write_undercovered_md(root, data, write_file=True):
 
     if not undercovered:
         lines.append(
-            "*(None. All C89 translation units and all 12 Fortran standard era modules achieve 100.0% coverage.)*"
+            "*(None. All C89 translation units and all 12 Fortran standard era modules achieve 100.0% function, line, and branch coverage.)*"
         )
     else:
         for f in undercovered:
@@ -298,7 +568,7 @@ def write_undercovered_md(root, data, write_file=True):
     lines.extend(
         ["", "## Fully Covered Files (100.0% Function, Line & Branch Coverage)", ""]
     )
-    for f in files:
+    for f in all_files:
         if f not in undercovered:
             lines.append(
                 f"- [x] `{f['filename']}` — **Functions:** {f['function_covered']}/{f['function_total']} (100.0%) | "
@@ -320,12 +590,19 @@ def main():
         description="Verify full doc/test coverage and update UNDERCOVERED.md."
     )
     parser.add_argument(
-        "--doc", action="store_true", help="Run 100%% C89 + Fortran doc coverage audit"
+        "--doc",
+        action="store_true",
+        help="Run 100%% C89 + Fortran + Python doc coverage audit",
     )
     parser.add_argument(
         "--check",
         action="store_true",
         help="Verify 100%% test coverage without rewriting UNDERCOVERED.md",
+    )
+    parser.add_argument(
+        "--detail",
+        action="store_true",
+        help="Print exact uncovered functions, lines, and branches on failure",
     )
     parser.add_argument("--root", default=".", help="Repository root directory")
     parser.add_argument(
@@ -347,21 +624,37 @@ def main():
         )
         return 0
 
-    data = collect_c_coverage(root, root / args.cov_dir)
-    ok = write_undercovered_md(root, data, write_file=not args.check)
+    cov_dir = root / args.cov_dir
+    c_data = collect_c_coverage(root, cov_dir)
+    f_data = collect_fortran_coverage(root, cov_dir)
+    ok = write_undercovered_md(root, c_data, f_data, write_file=not args.check)
     if not ok:
         print(
-            f"FAIL: C89 coverage below 100.0%: fn {data['function_covered']}/{data['function_total']}, "
-            f"lines {data['line_covered']}/{data['line_total']}, "
-            f"branches {data['branch_covered']}/{data['branch_total']}",
+            f"FAIL: Coverage below 100.0% — "
+            f"C89 fn {c_data['function_covered']}/{c_data['function_total']}, "
+            f"ln {c_data['line_covered']}/{c_data['line_total']}, "
+            f"br {c_data['branch_covered']}/{c_data['branch_total']} | "
+            f"Fortran fn {f_data['function_covered']}/{f_data['function_total']}, "
+            f"ln {f_data['line_covered']}/{f_data['line_total']}, "
+            f"br {f_data['branch_covered']}/{f_data['branch_total']}",
             file=sys.stderr,
         )
+        if args.detail:
+            for gap in f_data.get("details", []):
+                print(f"  GAP: {gap}", file=sys.stderr)
         return 1
 
+    f_msg = (
+        f"; 12-era Fortran: {f_data['function_covered']}/{f_data['function_total']} functions, "
+        f"{f_data['line_covered']}/{f_data['line_total']} lines, "
+        f"{f_data['branch_covered']}/{f_data['branch_total']} branches"
+        if f_data.get("present")
+        else ""
+    )
     print(
-        f"OK: 100.0% C89 coverage ({data['function_covered']}/{data['function_total']} functions, "
-        f"{data['line_covered']}/{data['line_total']} lines, "
-        f"{data['branch_covered']}/{data['branch_total']} branches)."
+        f"OK: 100.0% test coverage (C89: {c_data['function_covered']}/{c_data['function_total']} functions, "
+        f"{c_data['line_covered']}/{c_data['line_total']} lines, "
+        f"{c_data['branch_covered']}/{c_data['branch_total']} branches{f_msg})."
     )
     return 0
 

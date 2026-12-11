@@ -1,4 +1,6 @@
 C @file cormf4.f
+C @module cormf4
+C @class CORMF4 Shared FORTRAN IV BLOCK DATA opcode table.
 C @brief 1962 IBM FORTRAN IV subroutine & BLOCK DATA ORM library.
 C
 C Uses authentic 1962 FORTRAN IV features: explicit INTEGER, DOUBLE

@@ -6,7 +6,7 @@ PROGRAM era_11_fortran_2018
   USE fortran_orm_f2018
   IMPLICIT NONE (TYPE, EXTERNAL)
 
-  TYPE(orm_db_t) :: db
+  TYPE(orm_db_t) :: db, closed_db
   TYPE(orm_stmt_t) :: stmt
   REAL(REAL64) :: sc_in, sc_out
   REAL(REAL64), DIMENSION(6) :: v1_in, v1_out
@@ -132,6 +132,20 @@ PROGRAM era_11_fortran_2018
   rc = corm_f2018_exec(db, "CREATE VIEW bad_r3 AS SELECT 1.0 AS c1, 2.0 AS c2")
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2018_save_tensor_f64(db, "bad_r3", brick_in)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2018_save_tensor_f64(db, "123 bad", brick_in)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2018_exec(db, "CREATE TABLE bad_cols_r3(c1 REAL)")
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2018_save_tensor_f64(db, "bad_cols_r3", brick_in)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2018_exec(db, "CREATE TABLE empty_r0(c1 REAL)")
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2018_load_tensor_f64(db, "empty_r0", sc_out, nrows)
+  IF (rc /= FORTRAN_ORM_OK .OR. nrows /= 0_INT32) ERROR STOP 1
+  rc = corm_f2018_save_tensor_f64(closed_db, "t_r3", brick_in)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2018_load_tensor_f64(closed_db, "t_r3", brick_out, nrows)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
 
   rc = corm_f2018_save_tensor_f64(db, "t_r4", rank4_arr)

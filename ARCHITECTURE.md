@@ -2,7 +2,7 @@
 
 ## 1. Design Philosophy
 
-`fortran-orm` bridges [`c-orm`](../c-orm)'s strict ISO C89 multi-backend ORM engine to every generation of FORTRAN/Fortran without compromising either historical dialect authenticity or modern zero-copy scientific performance.
+`fortran-orm` bridges [`c-orm`](https://github.com/SamuelMarks/c-orm)'s strict ISO C89 multi-backend ORM engine to every generation of FORTRAN/Fortran without compromising either historical dialect authenticity or modern zero-copy scientific performance.
 
 ### Five-Tier ABI Architecture
 

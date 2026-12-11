@@ -1,4 +1,5 @@
 !> @file fortran90_epidemic_sir_compartment.f90
+!> @module sir_rk4_f90_mod
 !> @brief ISO/IEC 1539:1991 Fortran 90 4th-order Runge-Kutta compartmental
 !> SIR epidemiology solver with `corm_ts_f90_t` time-series checkpointing.
 !>

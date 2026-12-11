@@ -10,9 +10,13 @@ MODULE grid_dispatch_f90
   !> @type generator_unit_t
   !> @brief Dispatchable thermal/hydro generating unit metadata.
   TYPE, PUBLIC :: generator_unit_t
+    !> @brief Transmission bus node ID.
     INTEGER :: bus_id
+    !> @brief Power-plant identifier code.
     CHARACTER(LEN=16) :: plant_code
+    !> @brief Net station heat rate (GJ / MWh).
     DOUBLE PRECISION :: heat_rate_gj
+    !> @brief Delivered fuel cost ($ / GJ).
     DOUBLE PRECISION :: fuel_usd_gj
   END TYPE generator_unit_t
 

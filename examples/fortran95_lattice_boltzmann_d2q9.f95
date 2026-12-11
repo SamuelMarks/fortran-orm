@@ -1,4 +1,5 @@
 !> @file fortran95_lattice_boltzmann_d2q9.f95
+!> @module lbm_d2q9_f95_mod
 !> @brief ISO/IEC 1539-1:1997 Fortran 95 BGK D2Q9 Lattice Boltzmann Poiseuille
 !> channel flow solver with `FORALL` affine calibration & AST SQL rendering.
 !>

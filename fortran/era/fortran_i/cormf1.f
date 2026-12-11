@@ -1,4 +1,5 @@
 C @file cormf1.f
+C @module cormf1
 C @brief 1957 IBM 704 FORTRAN (I) master-tape reference deck for
 C fortran-orm.
 C
@@ -48,12 +49,12 @@ C Unpacked A1 ASCII codes for ":memory:" (8 chars)
       IIDX = 0
       IVAL = 0
       ILEN = 8
+      ITOTRC = 0
       IOP = IOPOPF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IURL, ILEN)
-      ISTATE = IRC + 1
-      GO TO (10, 900), ISTATE
+      ITOTRC = ITOTRC + IRC * IRC
 C "CREATE TABLE DECK(K,V,TAG)" (26 chars)
-   10 IDDL(1) = 67
+      IDDL(1) = 67
       IDDL(2) = 82
       IDDL(3) = 69
       IDDL(4) = 65
@@ -82,17 +83,13 @@ C "CREATE TABLE DECK(K,V,TAG)" (26 chars)
       ILEN = 26
       IOP = IOPEXF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IDDL, ILEN)
-      ISTATE = IRC + 1
-      GO TO (15, 900), ISTATE
-   15 ILEN = 0
+      ITOTRC = ITOTRC + IRC * IRC
+      ILEN = 0
       IOP = IOPBGF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IDDL, ILEN)
-      ISTATE = IRC + 1
-      GO TO (20, 900), ISTATE
-C "INSERT INTO DECK VALUES(?,?,?)" -> "INSERT INTO DECK(K,V,TAG)..."
-C Use "INSERT INTO DECK VALUES(?,?,?)" (30 chars) - resize IINS in dim:
-C Wait: IINS is 28 -> use table "D1" -> "CREATE TABLE D1(K,V,T)" (22)
-   20 IDDL(14) = 68
+      ITOTRC = ITOTRC + IRC * IRC
+C "CREATE TABLE D1(K,V,T)" (22 chars)
+      IDDL(14) = 68
       IDDL(15) = 49
       IDDL(16) = 40
       IDDL(17) = 75
@@ -104,10 +101,9 @@ C Wait: IINS is 28 -> use table "D1" -> "CREATE TABLE D1(K,V,T)" (22)
       ILEN = 22
       IOP = IOPEXF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IDDL, ILEN)
-      ISTATE = IRC + 1
-      GO TO (22, 900), ISTATE
+      ITOTRC = ITOTRC + IRC * IRC
 C "INSERT INTO D1 VALUES(?,?,?)" (28 chars)
-   22 IINS(1) = 73
+      IINS(1) = 73
       IINS(2) = 78
       IINS(3) = 83
       IINS(4) = 69
@@ -146,46 +142,38 @@ C "INSERT INTO D1 VALUES(?,?,?)" (28 chars)
       ILEN = 28
       IOP = IOPPRF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IST, DDUM, IINS, ILEN)
-      ISTATE = IRC + 1
-      GO TO (26, 900), ISTATE
-   26 IIDX = 1
+      ITOTRC = ITOTRC + IRC * IRC
+      IIDX = 1
       IVAL = JREC(1)
       IOP = IOPBIF(0)
       IRC = ICORMF(IOP, IST, IIDX, IVAL, DDUM, IINS, ILEN)
-      ISTATE = IRC + 1
-      GO TO (30, 900), ISTATE
-   30 IIDX = 2
+      ITOTRC = ITOTRC + IRC * IRC
+      IIDX = 2
       IVAL = JREC(2)
       IOP = IOPBIF(0)
       IRC = ICORMF(IOP, IST, IIDX, IVAL, DDUM, IINS, ILEN)
-      ISTATE = IRC + 1
-      GO TO (34, 900), ISTATE
-   34 IIDX = 3
+      ITOTRC = ITOTRC + IRC * IRC
+      IIDX = 3
       ILEN = 4
       IOP = IOPBAF(0)
       IRC = ICORMF(IOP, IST, IIDX, IVAL, DDUM, ITAG, ILEN)
-      ISTATE = IRC + 1
-      GO TO (38, 900), ISTATE
-   38 IOP = IOPSPF(0)
+      ITOTRC = ITOTRC + IRC * IRC
+      IOP = IOPSPF(0)
       IRC = ICORMF(IOP, IST, IIDX, IHAS, DDUM, IINS, ILEN)
-      ISTATE = IRC + 1
-      GO TO (42, 900), ISTATE
-   42 IOP = IOPFNF(0)
+      ITOTRC = ITOTRC + IRC * IRC
+      IOP = IOPFNF(0)
       IRC = ICORMF(IOP, IST, IIDX, IVAL, DDUM, IINS, ILEN)
-      ISTATE = IRC + 1
-      GO TO (45, 900), ISTATE
+      ITOTRC = ITOTRC + IRC * IRC
    45 CONTINUE
       ILEN = 0
       IOP = IOPCMF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IINS, ILEN)
-      ISTATE = IRC + 1
-      GO TO (48, 900), ISTATE
-   48 IOP = IOPRWF(0)
+      ITOTRC = ITOTRC + IRC * IRC
+      IOP = IOPRWF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IRID, DDUM, IINS, ILEN)
-      ISTATE = (IRID - 3) + 1
-      GO TO (50, 900), ISTATE
+      ITOTRC = ITOTRC + IRC * IRC + (IRID - 3) * (IRID - 3)
 C Verify transactional rollback on accidental "DELETE FROM D1" (14)
-   50 IOP = IOPBGF(0)
+      IOP = IOPBGF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IINS, ILEN)
       IDEL(1) = 68
       IDEL(2) = 69
@@ -207,10 +195,9 @@ C Verify transactional rollback on accidental "DELETE FROM D1" (14)
       ILEN = 0
       IOP = IOPRBF(0)
       IRC = IRC + ICORMF(IOP, IDB, IIDX, IVAL, DDUM, IDEL, ILEN)
-      ISTATE = IRC + 1
-      GO TO (55, 900), ISTATE
+      ITOTRC = ITOTRC + IRC * IRC
 C "SELECT K,V,T FROM D1" (20 chars)
-   55 ISEL(1) = 83
+      ISEL(1) = 83
       ISEL(2) = 69
       ISEL(3) = 76
       ISEL(4) = 69
@@ -233,33 +220,42 @@ C "SELECT K,V,T FROM D1" (20 chars)
       ILEN = 20
       IOP = IOPPRF(0)
       IRC = ICORMF(IOP, IDB, IIDX, IST, DDUM, ISEL, ILEN)
-      ISTATE = IRC + 1
-      GO TO (58, 900), ISTATE
-   58 ISUM = 0
+      ITOTRC = ITOTRC + IRC * IRC
+      ISUM = 0
       NROW = 0
+      IBAL = 0
    60 IOP = IOPSPF(0)
       IRC = ICORMF(IOP, IST, IIDX, IHAS, DDUM, ISEL, ILEN)
-      IF (IHAS) 900, 75, 62
+      ITOTRC = ITOTRC + IRC * IRC
+      ISTATE = IHAS + 1
+      GO TO (75, 62), ISTATE
    62 IIDX = 2
       IOP = IOPCIF(0)
-      IRC = IRC + ICORMF(IOP, IST, IIDX, IOUTV, DDUM, ISEL, ILEN)
+      IRC = ICORMF(IOP, IST, IIDX, IOUTV, DDUM, ISEL, ILEN)
+      ITOTRC = ITOTRC + IRC * IRC
       IIDX = 3
       ICAP = 8
       IOP = IOPCAF(0)
-      IRC = IRC + ICORMF(IOP, IST, IIDX, ICAP, DDUM, IOUT, NLEN)
+      IRC = ICORMF(IOP, IST, IIDX, ICAP, DDUM, IOUT, NLEN)
+      ITOTRC = ITOTRC + IRC * IRC
       ISUM = ISUM + IOUTV + (NLEN - 4) + (IOUT(1) - 84)
-      NROW = NROW + 1
+      IF (NROW - 1) 64, 66, 68
+   64 IBAL = IBAL - 1
+      GO TO 70
+   66 IBAL = IBAL + 0
+      GO TO 70
+   68 IBAL = IBAL + 1
+   70 NROW = NROW + 1
       GO TO 60
    75 IOP = IOPFNF(0)
-      IRC = IRC + ICORMF(IOP, IST, IIDX, IVAL, DDUM, ISEL, ILEN)
+      IRC = ICORMF(IOP, IST, IIDX, IVAL, DDUM, ISEL, ILEN)
+      ITOTRC = ITOTRC + IRC * IRC
       IOP = IOPCLF(0)
-      IRC = IRC + ICORMF(IOP, IDB, IIDX, IVAL, DDUM, ISEL, ILEN)
-      ICHK = IRC + (ISUM - 84) * (ISUM - 84) + (NROW - 3) * (NROW - 3)
-      ISTATE = ICHK + 1
-      GO TO (80, 900), ISTATE
-   80 WRITE (6, 100) ISUM, NROW
-  100 FORMAT (2I6)
+      IRC = ICORMF(IOP, IDB, IIDX, IVAL, DDUM, ISEL, ILEN)
+      ITOTRC = ITOTRC + IRC * IRC
+      ICHK = ITOTRC + IBAL * IBAL + (ISUM - 84) * (ISUM - 84)
+      ICHK = ICHK + (NROW - 3) * (NROW - 3)
+      WRITE (6, 100) ISUM, NROW, ICHK
+  100 FORMAT (3I6)
       STOP
-  900 WRITE (6, 100) -1, -1
-      STOP 1
       END

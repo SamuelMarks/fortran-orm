@@ -10,7 +10,7 @@ C Hollerith, transaction, scalar, vector, and 2D matrix test suite.
       DIMENSION IDDDL(19), IDINS(24), IDSEL(16)
       DIMENSION INAM(3), IOUT(8), ICPY(6), IHURL(2), IHDDL(5)
       DIMENSION IHINS(6), IHSEL(5), IHTAG(1), IHOUT(2)
-      DIMENSION IVEC(3), IQRY(3)
+      DIMENSION IVEC(3), IQRY(3), IOVF(32)
 C ":memory:" in unpacked A1 ASCII codes
       IURL(1) = 58
       IURL(2) = 109
@@ -338,7 +338,49 @@ C 2D Matrix in FORTRAN II: "CREATE TABLE M2(A,B)" (20)
   120 IF (NOUT - 2) 900, 121, 900
   121 DERR = DMQ(2, 2) - 8.0D0
       IF (DERR * DERR - 1.0D-16) 122, 122, 900
-  122 CALL F2CLOS(IDB, IERR)
+  122 IVSEL(8) = 49
+      CALL F2VECI(IDB, IVSEL, 8, IVEC, 1, IERR)
+      IF (IERR) 1122, 900, 1122
+ 1122 CALL F2VECD(IDB, IVSEL, 8, DVEC, 1, IERR)
+      IF (IERR) 1123, 900, 1123
+ 1123 IVSEL(8) = 88
+      DO 1124 J = 1, 7
+      IOVF(J) = IVSEL(J)
+ 1124 CONTINUE
+      IOVF(8) = 65
+      IOVF(9) = 66
+      IOVF(10) = 83
+      IOVF(11) = 40
+      IOVF(12) = 45
+      IOVF(13) = 57
+      IOVF(14) = 50
+      IOVF(15) = 50
+      IOVF(16) = 51
+      IOVF(17) = 51
+      IOVF(18) = 55
+      IOVF(19) = 50
+      IOVF(20) = 48
+      IOVF(21) = 51
+      IOVF(22) = 54
+      IOVF(23) = 56
+      IOVF(24) = 53
+      IOVF(25) = 52
+      IOVF(26) = 55
+      IOVF(27) = 55
+      IOVF(28) = 53
+      IOVF(29) = 56
+      IOVF(30) = 48
+      IOVF(31) = 56
+      IOVF(32) = 41
+      CALL F2SCAL(IDB, IOVF, 32, 0, IK2, IERR)
+      IF (IERR) 1125, 900, 1125
+ 1125 CALL F2SCLD(IDB, IOVF, 32, 0.0D0, DSCL, IERR)
+      IF (IERR) 1126, 900, 1126
+ 1126 CALL F2QRYI(IDB, IOVF, 32, IQRY, 3, NOUT, IERR)
+      IF (IERR) 1127, 900, 1127
+ 1127 CALL F2QRYD(IDB, IOVF, 32, DQRY, 3, NOUT, IERR)
+      IF (IERR) 1128, 900, 1128
+ 1128 CALL F2CLOS(IDB, IERR)
       IF (IERR) 900, 125, 900
 C Packed A4 Hollerith suite F2PKA4, F2OPA4, F2EXA4, F2PRA4, F2BNA4, F2CLA4
   125 CALL F2PKA4(IURL, 8, IHURL, 0)

@@ -224,16 +224,12 @@ CONTAINS
   PURE FUNCTION corm_f2018_is_contig(arr) RESULT(flag)
     REAL(REAL64), DIMENSION(..), INTENT(IN) :: arr
     LOGICAL :: flag
-    SELECT RANK (arr)
-    RANK (0)
+    SELECT CASE (RANK(arr))
+    CASE (0)
       flag = .TRUE.
-    RANK (1)
+    CASE (1, 2, 3)
       flag = IS_CONTIGUOUS(arr)
-    RANK (2)
-      flag = IS_CONTIGUOUS(arr)
-    RANK (3)
-      flag = IS_CONTIGUOUS(arr)
-    RANK DEFAULT
+    CASE DEFAULT
       flag = .FALSE.
     END SELECT
   END FUNCTION corm_f2018_is_contig
@@ -270,69 +266,58 @@ CONTAINS
     CHARACTER(LEN=*), INTENT(IN) :: table_name
     REAL(REAL64), DIMENSION(..), INTENT(IN) :: arr
     INTEGER(C_INT) :: rc
-    CHARACTER(LEN=512) :: ddl_sql, ins_sql, clr_sql
+    CHARACTER(LEN=512) :: ddl_sql, ins_sql
+    CHARACTER(LEN=640) :: clr_sql
     REAL(REAL64), DIMENSION(1) :: sbuf
     INTEGER(INT32) :: ny, nz, kz, sp_rc
 
+    IF (RANK(arr) > 3) THEN
+      rc = FORTRAN_ORM_ERROR_DESCRIPTOR_RANK
+      RETURN
+    END IF
+    ny = 1_INT32
     SELECT RANK (arr)
-    RANK (0)
-      rc = f18_build_table_sql(table_name, 1_INT32, ddl_sql, ins_sql)
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = corm_f2018_exec(db, TRIM(ddl_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      clr_sql = "DELETE FROM " // TRIM(table_name)
-      rc = corm_f2018_exec(db, TRIM(clr_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      sbuf(1) = arr
-      rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), sbuf)
-
-    RANK (1)
-      rc = f18_build_table_sql(table_name, 1_INT32, ddl_sql, ins_sql)
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = corm_f2018_exec(db, TRIM(ddl_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      clr_sql = "DELETE FROM " // TRIM(table_name)
-      rc = corm_f2018_exec(db, TRIM(clr_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), arr)
-
     RANK (2)
       ny = INT(SIZE(arr, 2), INT32)
-      rc = f18_build_table_sql(table_name, ny, ddl_sql, ins_sql)
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = corm_f2018_exec(db, TRIM(ddl_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      clr_sql = "DELETE FROM " // TRIM(table_name)
-      rc = corm_f2018_exec(db, TRIM(clr_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), arr)
-
     RANK (3)
       ny = INT(SIZE(arr, 2), INT32)
-      nz = INT(SIZE(arr, 3), INT32)
-      rc = f18_build_table_sql(table_name, ny, ddl_sql, ins_sql)
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = corm_f2018_exec(db, TRIM(ddl_sql))
-      IF (rc /= FORTRAN_ORM_OK) RETURN
-      rc = db%savepoint("f18_r3")
-      IF (rc /= FORTRAN_ORM_OK) RETURN
+    END SELECT
+
+    rc = f18_build_table_sql(table_name, ny, ddl_sql, ins_sql)
+    IF (rc /= FORTRAN_ORM_OK) RETURN
+    rc = db%savepoint("f18_ts")
+    IF (rc /= FORTRAN_ORM_OK) RETURN
+    rc = corm_f2018_exec(db, TRIM(ddl_sql))
+    IF (rc == FORTRAN_ORM_OK) THEN
       clr_sql = "DELETE FROM " // TRIM(table_name)
       rc = corm_f2018_exec(db, TRIM(clr_sql))
-      DO kz = 1_INT32, nz
-        IF (rc /= FORTRAN_ORM_OK) EXIT
-        rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), &
-                                            arr(:, :, kz))
-      END DO
-      IF (rc == FORTRAN_ORM_OK) THEN
-        rc = db%release_sp("f18_r3")
-      ELSE
-        sp_rc = db%rollback_sp("f18_r3")
-        sp_rc = db%release_sp("f18_r3")
-      END IF
+    END IF
 
-    RANK DEFAULT
-      rc = FORTRAN_ORM_ERROR_DESCRIPTOR_RANK
-    END SELECT
+    IF (rc == FORTRAN_ORM_OK) THEN
+      SELECT RANK (arr)
+      RANK (0)
+        sbuf(1) = arr
+        rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), sbuf)
+      RANK (1)
+        rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), arr)
+      RANK (2)
+        rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), arr)
+      RANK (3)
+        nz = INT(SIZE(arr, 3), INT32)
+        DO kz = 1_INT32, nz
+          rc = fortran_orm_cfi_insert_numeric(db%ptr, TRIM(ins_sql), &
+                                              arr(:, :, kz))
+          IF (rc /= FORTRAN_ORM_OK) EXIT
+        END DO
+      END SELECT
+    END IF
+
+    IF (rc == FORTRAN_ORM_OK) THEN
+      rc = db%release_sp("f18_ts")
+    ELSE
+      sp_rc = db%rollback_sp("f18_ts")
+      sp_rc = db%release_sp("f18_ts")
+    END IF
   END FUNCTION corm_f2018_save_tensor_f64
 
   !> @brief Hydrates a Rank-0, Rank-1, Rank-2, or Rank-3 REAL64 tensor (or

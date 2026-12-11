@@ -19,81 +19,126 @@ MODULE fortran_orm_f2003_ext
   !> @brief RAII transaction / savepoint guard that automatically rolls back
   !> on scope exit unless `%commit()` was called.
   TYPE, PUBLIC :: orm_tx_guard_t
+    !> @brief Borrowed C89 `fortran_orm_db_t *` database handle.
     TYPE(C_PTR) :: db_ptr = C_NULL_PTR
+    !> @brief Savepoint identifier buffer when `use_savepoint` is `.TRUE.`.
     CHARACTER(LEN=64) :: sp_name = ""
+    !> @brief Trimmed byte length of `sp_name`.
     INTEGER(C_INT32_T) :: sp_len = 0_C_INT32_T
+    !> @brief `.TRUE.` while transaction or savepoint remains uncommitted.
     LOGICAL :: active = .FALSE.
+    !> @brief `.TRUE.` when guarding a nested savepoint instead of top-level TX.
     LOGICAL :: use_savepoint = .FALSE.
   CONTAINS
+    !> @brief Begins an RAII-guarded top-level transaction on `db`.
     PROCEDURE :: begin => tx_guard_begin
+    !> @brief Begins an RAII-guarded named savepoint on `db`.
     PROCEDURE :: begin_sp => tx_guard_begin_sp
+    !> @brief Commits or releases the guarded transaction/savepoint.
     PROCEDURE :: commit => tx_guard_commit
+    !> @brief Explicitly rolls back the guarded transaction/savepoint.
     PROCEDURE :: rollback => tx_guard_rollback
+    !> @brief Automatic RAII destructor rolling back uncommitted work on scope exit.
     FINAL :: tx_guard_finalize_raii
   END TYPE orm_tx_guard_t
 
   !> @type orm_decimal_t
   !> @brief OOP 38-digit base-10 fixed-point decimal wrapper class.
   TYPE, PUBLIC :: orm_decimal_t
+    !> @brief Underlying `BIND(C)` 38-digit fixed-point decimal POD structure.
     TYPE(fortran_orm_decimal) :: pod
   CONTAINS
+    !> @brief Parses a base-10 string into this decimal instance.
     PROCEDURE :: from_str => dec_from_str_m
+    !> @brief Formats this decimal instance into an allocatable base-10 string.
     PROCEDURE :: to_str => dec_to_str_m
+    !> @brief Initializes this decimal from a 64-bit signed integer.
     PROCEDURE :: from_i64 => dec_from_i64_m
+    !> @brief Truncates this decimal to a 64-bit signed integer.
     PROCEDURE :: to_i64 => dec_to_i64_m
+    !> @brief Computes exact decimal sum `self + rhs`.
     PROCEDURE :: add => dec_add_m
+    !> @brief Computes exact decimal difference `self - rhs`.
     PROCEDURE :: sub => dec_sub_m
+    !> @brief Computes exact decimal product `self * rhs`.
     PROCEDURE :: mul => dec_mul_m
+    !> @brief Computes rounded decimal quotient `self / rhs`.
     PROCEDURE :: div => dec_div_m
+    !> @brief Compares `self` against `rhs` (`-1`, `0`, or `+1`).
     PROCEDURE :: cmp => dec_cmp_m
+    !> @brief Rescales this decimal to `new_scale` under `round_mode`.
     PROCEDURE :: rescale => dec_rescale_m
+    !> @brief Returns `.TRUE.` when this decimal value is strictly negative.
     PROCEDURE :: is_negative => dec_is_negative_m
   END TYPE orm_decimal_t
 
   !> @type orm_migration_t
   !> @brief RAII Fortran 2003 `-- UP` / `-- DOWN` SQL schema migration runner.
   TYPE, PUBLIC :: orm_migration_t
+    !> @brief Underlying C89 `fortran_orm_mig_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Initializes the migration runner against a directory of `.sql` files.
     PROCEDURE :: init => mig_init_m
+    !> @brief Applies all pending `-- UP` SQL migrations.
     PROCEDURE :: up => mig_up_m
+    !> @brief Reverts the most recently applied `-- DOWN` SQL migration.
     PROCEDURE :: down => mig_down_m
+    !> @brief Queries the current applied schema migration version.
     PROCEDURE :: version => mig_version_m
+    !> @brief Releases the migration runner handle.
     PROCEDURE :: free => mig_free_m
+    !> @brief Automatic RAII destructor freeing the runner handle on scope exit.
     FINAL :: mig_finalize_raii
   END TYPE orm_migration_t
 
   !> @type orm_shard_router_t
   !> @brief RAII Fortran 2003 deterministic horizontal shard router.
   TYPE, PUBLIC :: orm_shard_router_t
+    !> @brief Underlying C89 `fortran_orm_shard_t *` opaque pointer.
     TYPE(C_PTR) :: ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Allocates a shard router for `num_shards` logical slots.
     PROCEDURE :: init => shard_init_m
+    !> @brief Binds an `orm_db_t` node to 1-based slot `shard_idx`.
     PROCEDURE :: add_node => shard_add_node_m
+    !> @brief Deterministically hashes `routing_key` to a 1-based shard index.
     PROCEDURE :: route => shard_route_m
+    !> @brief Releases the shard router handle.
     PROCEDURE :: free => shard_free_m
+    !> @brief Automatic RAII destructor freeing the shard router on scope exit.
     FINAL :: shard_finalize_raii
   END TYPE orm_shard_router_t
 
   !> @type orm_oauth2_store_t
   !> @brief OOP Fortran 2003 OAuth2 token persistence & scope validator.
   TYPE, PUBLIC :: orm_oauth2_store_t
+    !> @brief Borrowed C89 `fortran_orm_db_t *` database handle.
     TYPE(C_PTR) :: db_ptr = C_NULL_PTR
   CONTAINS
+    !> @brief Creates the backing OAuth2 token persistence tables on `db`.
     PROCEDURE :: init_tables => oauth2_init_m
+    !> @brief Persists an OAuth2 bearer/refresh token record.
     PROCEDURE :: save => oauth2_save_m
+    !> @brief Hydrates an OAuth2 token record by `access_token`.
     PROCEDURE :: fetch => oauth2_fetch_m
+    !> @brief Verifies whether `access_token` grants all `required_scopes`.
     PROCEDURE :: check_scopes => oauth2_check_m
+    !> @brief Revokes `access_token` in the backing token store.
     PROCEDURE :: revoke => oauth2_revoke_m
   END TYPE orm_oauth2_store_t
 
   !> @type orm_model_base_t
   !> @brief Abstract polymorphic Fortran 2003 ActiveRecord base class.
   TYPE, ABSTRACT, PUBLIC :: orm_model_base_t
+    !> @brief 32-bit integer primary-key column shared by derived models.
     INTEGER(C_INT32_T) :: pk_id = 0_C_INT32_T
   CONTAINS
+    !> @brief Deferred hook populating runtime column metadata on `schema`.
     PROCEDURE(model_configure_schema_if), DEFERRED :: configure_schema
+    !> @brief Deferred hook persisting this polymorphic model to `db`.
     PROCEDURE(model_save_if), DEFERRED :: save
+    !> @brief Deferred hook hydrating this polymorphic model by primary key.
     PROCEDURE(model_load_if), DEFERRED :: load_by_id
   END TYPE orm_model_base_t
 
@@ -254,7 +299,7 @@ CONTAINS
     IF (self%use_savepoint) THEN
       rc = fortran_orm_tx_rollback_sp(self%db_ptr, self%sp_name, self%sp_len)
       rel_rc = fortran_orm_tx_release_sp(self%db_ptr, self%sp_name, self%sp_len)
-      IF (rc == FORTRAN_ORM_OK) rc = rel_rc
+      rc = MAX(rc, rel_rc)
     ELSE
       rc = fortran_orm_tx_rollback(self%db_ptr)
     END IF

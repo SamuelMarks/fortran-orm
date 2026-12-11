@@ -20,7 +20,8 @@ PROGRAM fortran2003_pool_and_ast
   IF (rc /= FORTRAN_ORM_OK) STOP 1
 
   rc = pool%acquire(db)
-  IF (rc /= FORTRAN_ORM_OK .OR. .NOT. db%is_open()) STOP 1
+  IF (rc /= FORTRAN_ORM_OK) STOP 1
+  IF (.NOT. db%is_open()) STOP 1
 
   rc = db%exec("CREATE TABLE collider_runs(run_no INTEGER, tag TEXT, lumi REAL)")
   IF (rc /= FORTRAN_ORM_OK) STOP 1

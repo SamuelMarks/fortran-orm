@@ -6,18 +6,22 @@ PROGRAM era_12_fortran_2023
   USE fortran_orm
   IMPLICIT NONE (TYPE, EXTERNAL)
 
-  TYPE(orm_db_t) :: db
+  TYPE(orm_db_t) :: db, closed_db
   TYPE(orm_dataframe_f2023_t) :: df, df_loaded, df_filt, df_one
-  TYPE(orm_session_f2023_t) :: sess
+  TYPE(orm_session_f2023_t) :: sess, closed_sess
   TYPE(fortran_orm_pool_stats) :: stats
   REAL(REAL64), DIMENSION(2, 2) :: g_in, g_out
   REAL(REAL64), DIMENSION(4) :: col_t, col_flux, col_tmp
-  CHARACTER(LEN=16), DIMENSION(2) :: load_cols
+  CHARACTER(LEN=16), DIMENSION(2) :: load_cols, bad_cols
   CHARACTER(LEN=:), ALLOCATABLE :: dec_str, uuid_val, cname, json_out
   REAL(REAL64) :: mu, s2, mn, mx
   INTEGER(INT32) :: rc, nrows, cmp_v
 
   ! 1. `F_C_STRING` connection & execution + assumed-rank mesh round-trip
+  rc = corm_f2023_open(db, ":memory:", ASIS=.TRUE.)
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_exec(db, "CREATE TABLE f23_asis(x INT)", ASIS=.TRUE.)
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_open(db, ":memory:   ", ASIS=.FALSE.)
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_exec(db, "CREATE TABLE f23_mesh(u REAL, v REAL)   ", &
@@ -48,16 +52,33 @@ PROGRAM era_12_fortran_2023
 
   rc = corm_f2023_dec_sub_str("bad", "1.0", dec_str)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_sub_str("1.0", "bad", dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_sub_str("-99999999999999999999999999999999999999", &
+                              "5", dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_dec_sub_str("100.500", "0.250", dec_str)
   IF (rc /= FORTRAN_ORM_OK .OR. dec_str /= "100.250") ERROR STOP 1
 
   rc = corm_f2023_dec_mul_str("bad", "2.0", 4_INT32, &
                               FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_mul_str("2.0", "bad", 4_INT32, &
+                              FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_mul_str("99999999999999999999999999999999999999", &
+                              "10", 0_INT32, FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_dec_mul_str("12.25", "4.00", 4_INT32, &
                               FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
   IF (rc /= FORTRAN_ORM_OK .OR. dec_str /= "49.0000") ERROR STOP 1
 
+  rc = corm_f2023_dec_div_str("bad", "2.0", 4_INT32, &
+                              FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_div_str("1.0", "bad", 4_INT32, &
+                              FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_dec_div_str("1.0", "0", 4_INT32, &
                               FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
@@ -67,10 +88,15 @@ PROGRAM era_12_fortran_2023
 
   rc = corm_f2023_dec_cmp_str("bad", "1.0", cmp_v)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_cmp_str("1.0", "bad", cmp_v)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_dec_cmp_str("2.500", "2.5", cmp_v)
   IF (rc /= FORTRAN_ORM_OK .OR. cmp_v /= 0_INT32) ERROR STOP 1
 
   rc = corm_f2023_dec_rescale_str("bad", 10_INT32, 2_INT32, &
+                                  FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = corm_f2023_dec_rescale_str("3.14", 99_INT32, 2_INT32, &
                                   FORTRAN_ORM_ROUND_HALF_EVEN, dec_str)
   IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = corm_f2023_dec_rescale_str("3.14159", 10_INT32, 2_INT32, &
@@ -143,20 +169,46 @@ PROGRAM era_12_fortran_2023
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
   rc = df%col_mean(99_INT32, mu)
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
+  rc = df%col_variance(99_INT32, s2)
+  IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
   rc = df%col_min_max(99_INT32, mn, mx)
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
   rc = df%filter_gt(99_INT32, 0.0_REAL64, df_filt)
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
   rc = df%save_sql(db, " ")
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
+  rc = df%save_sql(closed_db, "transit_df23")
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = df_one%init(1_INT32, 1_INT32)
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = df_one%set_col_name(1_INT32, "123 bad")
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = df_one%save_sql(db, "bad_ddl_df23")
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = df_one%free()
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = df_loaded%load_sql(db, " ", 4_INT32, load_cols, nrows)
+  IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
+  rc = df_loaded%load_sql(db, "transit_df23", 0_INT32, load_cols, nrows)
+  IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
+  bad_cols(1) = "bjd_day"
+  bad_cols(2) = "   "
+  rc = df_loaded%load_sql(db, "transit_df23", 4_INT32, bad_cols, nrows)
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
   rc = df%to_json_sql(db, " ", json_out)
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
+  rc = df%to_json_sql(closed_db, "transit_df23", json_out)
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
 
   ! 4. `orm_session_f2023_t` Unit-of-Work nested savepoints & telemetry
+  rc = closed_sess%begin_uow("bad")
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
+  rc = sess%open(":memory:", 0_INT32)
+  IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = sess%open(":memory:", 4_INT32)
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = sess%exec("INVALID SQL")
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = sess%commit_uow("none")
   IF (rc /= FORTRAN_ORM_ERROR_VALIDATION) ERROR STOP 1
   rc = sess%rollback_uow("none")
@@ -172,8 +224,20 @@ PROGRAM era_12_fortran_2023
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = sess%exec("INSERT INTO uow23 VALUES(2)")
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+  rc = sess%commit_uow("nonexistent_sp")
+  IF (rc == FORTRAN_ORM_OK) ERROR STOP 1
   rc = sess%rollback_uow("sp_inner")
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
+
+  BLOCK
+    CLASS(orm_dataframe_f2023_t), ALLOCATABLE :: poly_df
+    TYPE(orm_session_f2023_t) :: scoped_sess
+    INTEGER(INT32) :: brc
+    ALLOCATE(orm_dataframe_f2023_t :: poly_df)
+    brc = poly_df%init(1_INT32, 1_INT32)
+    DEALLOCATE(poly_df)
+    brc = scoped_sess%open(":memory:", 0_INT32)
+  END BLOCK
   rc = sess%begin_uow("sp_keep")
   IF (rc /= FORTRAN_ORM_OK) ERROR STOP 1
   rc = sess%exec("INSERT INTO uow23 VALUES(3)")

@@ -25,4 +25,15 @@ __pycache__/
 *.db
 *.sqlite
 *.sqlite3
+UNDERCOVERED.md
+release-dist/
+release-assets/
+dist/
+stage/
+SHA256SUMS
+SHA256SUMS.txt
+fortran-orm-v*.tar.gz
+fortran-orm-v*.zip
+asan.log*
+ubsan.log*
 .DS_Store

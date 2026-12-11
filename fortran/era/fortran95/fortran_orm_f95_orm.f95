@@ -27,22 +27,29 @@ MODULE fortran_orm_f95_orm
   !> @type corm_stmt_f95
   !> @brief Fortran 95 prepared statement handle with default initialization.
   TYPE, PUBLIC :: corm_stmt_f95
+    !> @brief 1-based prepared statement slot handle (`0` when unallocated).
     INTEGER :: slot = 0
   END TYPE corm_stmt_f95
 
   !> @type corm_ast_f95
   !> @brief Fortran 95 SQL AST builder handle with default initialization.
   TYPE, PUBLIC :: corm_ast_f95
+    !> @brief 1-based SQL AST builder slot handle (`0` when unallocated).
     INTEGER :: slot = 0
   END TYPE corm_ast_f95
 
   !> @type corm_grid2d_f95
   !> @brief Structured 2D Fortran 95 scientific mesh with `=> NULL()` pointer.
   TYPE, PUBLIC :: corm_grid2d_f95
+    !> @brief Number of grid cells along X.
     INTEGER :: nx = 0
+    !> @brief Number of grid cells along Y.
     INTEGER :: ny = 0
+    !> @brief Spatial grid spacing along X.
     DOUBLE PRECISION :: dx = 1.0D0
+    !> @brief Spatial grid spacing along Y.
     DOUBLE PRECISION :: dy = 1.0D0
+    !> @brief Associated 2D cell-centered field buffer (`NULL()` until allocated).
     DOUBLE PRECISION, DIMENSION(:, :), POINTER :: cells => NULL()
   END TYPE corm_grid2d_f95
 
@@ -545,7 +552,9 @@ CONTAINS
     TYPE(corm_grid2d_f95), INTENT(INOUT) :: grid
     INTEGER, INTENT(IN) :: nx, ny
     DOUBLE PRECISION, INTENT(IN) :: dx, dy
-    IF (ASSOCIATED(grid%cells)) DEALLOCATE(grid%cells)
+    IF (ASSOCIATED(grid%cells)) THEN
+      DEALLOCATE(grid%cells)
+    END IF
     grid%nx = MAX(nx, 1)
     grid%ny = MAX(ny, 1)
     grid%dx = dx
@@ -558,7 +567,9 @@ CONTAINS
   !> @param[inout] grid Structured 2D mesh handle.
   SUBROUTINE corm_f95_grid_free(grid)
     TYPE(corm_grid2d_f95), INTENT(INOUT) :: grid
-    IF (ASSOCIATED(grid%cells)) DEALLOCATE(grid%cells)
+    IF (ASSOCIATED(grid%cells)) THEN
+      DEALLOCATE(grid%cells)
+    END IF
     NULLIFY(grid%cells)
     grid%nx = 0
     grid%ny = 0

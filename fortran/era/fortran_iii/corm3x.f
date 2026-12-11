@@ -1,4 +1,6 @@
 C @file corm3x.f
+C @module corm3x
+C @class CORM3C Shared FORTRAN III boolean status-word state.
 C @brief Extended 1958-59 IBM FORTRAN III boolean status-word ORM
 C abstractions: transactions, prepared statements, guarded short-circuit
 C execution pipelines, bitmask combinators, and 1D/2D array persistence.
@@ -26,9 +28,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3DB = IDB
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -50,9 +50,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -74,9 +72,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -116,9 +112,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STMT = ISTMT
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -142,9 +136,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -168,9 +160,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -193,9 +183,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -218,9 +206,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -243,9 +229,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -268,9 +252,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STMT = ISTMT
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -296,9 +278,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 
@@ -324,9 +304,7 @@ C @param IWORD Receives boolean status word (3 when OK and DB live).
       I3STAT = IERR
       IMASK = 3
       IRC = ICORMB(IERR, IDB, IMASK, IWORD)
-      IF (IRC) 10, 20, 10
-   10 IWORD = 0
-   20 I3WORD = IWORD
+      I3WORD = IWORD + 0 * IRC
       RETURN
       END
 

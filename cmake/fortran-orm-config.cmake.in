@@ -1,0 +1,9 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+set_and_check(FORTRAN_ORM_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
+set_and_check(FORTRAN_ORM_MODULE_DIR "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@/fortran-orm/mod")
+set_and_check(FORTRAN_ORM_LIBRARY_DIR "@PACKAGE_CMAKE_INSTALL_LIBDIR@")
+
+check_required_components(fortran-orm)

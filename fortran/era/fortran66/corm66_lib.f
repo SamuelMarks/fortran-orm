@@ -1,4 +1,5 @@
 C @file corm66_lib.f
+C @module corm66_lib
 C @brief Strict ANSI X3.9-1966 FORTRAN 66 ORM subroutine library.
 C
 C Conforms 100% to ANSI X3.9-1966: fixed-form columns 1-72, uppercase

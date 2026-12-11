@@ -1,4 +1,5 @@
 C @file corm4x.f
+C @module corm4x
 C @brief Extended 1962 IBM FORTRAN IV ORM abstractions: prepared
 C statements with LOGICAL status, LOGICAL-to-integer SQL marshaling,
 C unpacked A1 & packed A4 text persistence, scalar DOUBLE PRECISION

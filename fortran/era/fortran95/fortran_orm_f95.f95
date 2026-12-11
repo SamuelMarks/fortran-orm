@@ -15,6 +15,7 @@ MODULE fortran_orm_f95
   !> @type corm_db_f95
   !> @brief Fortran 95 database handle with default component initialization.
   TYPE, PUBLIC :: corm_db_f95
+    !> @brief 1-based database slot handle (`0` when closed).
     INTEGER :: slot = 0
   END TYPE corm_db_f95
 

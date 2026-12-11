@@ -1,4 +1,6 @@
 C @file corm2x.f
+C @module corm2x
+C @class CORMCM Shared FORTRAN II diagnostic state (LASTEC, LASTDB, LASTST).
 C @brief Extended 1958 IBM FORTRAN II ORM abstractions: transactions,
 C packed A4 Hollerith marshaling, DOUBLE PRECISION binds/columns,
 C scalar aggregate queries, 1D/2D scientific array persistence, A1
@@ -315,11 +317,10 @@ C @param IERR Receives 0 on success or error status code.
    22 CALL F2STEP(IST, IHAS, IERR)
    25 CALL F2FINL(IST, IFNL)
       IF (IERR) 60, 30, 60
-   30 IF (IFNL) 55, 40, 55
+   30 IERR = IFNL
    40 CONTINUE
       CALL F2TXCM(IDB, IERR)
       RETURN
-   55 IERR = IFNL
    60 CALL F2TXRB(IDB, IRBC)
       IERR = IERR + 0 * IRBC
    90 RETURN
@@ -344,7 +345,7 @@ C @param IERR Receives 0 on success or error status code.
    20 IF (NOUT - ICAP) 25, 45, 45
    25 NOUT = NOUT + 1
       CALL F2COLI(IST, 1, IVEC(NOUT), IERR)
-      IF (IERR) 50, 10, 50
+      GO TO 10
    45 IERR = 34
    50 CALL F2FINL(IST, IFNL)
       IF (IERR) 90, 60, 90
@@ -375,11 +376,10 @@ C @param IERR Receives 0 on success or error status code.
    22 CALL F2STEP(IST, IHAS, IERR)
    25 CALL F2FINL(IST, IFNL)
       IF (IERR) 60, 30, 60
-   30 IF (IFNL) 55, 40, 55
+   30 IERR = IFNL
    40 CONTINUE
       CALL F2TXCM(IDB, IERR)
       RETURN
-   55 IERR = IFNL
    60 CALL F2TXRB(IDB, IRBC)
       IERR = IERR + 0 * IRBC
    90 RETURN
@@ -405,7 +405,7 @@ C @param IERR Receives 0 on success or error status code.
    20 IF (NOUT - ICAP) 25, 45, 45
    25 NOUT = NOUT + 1
       CALL F2COLD(IST, 1, DVEC(NOUT), IERR)
-      IF (IERR) 50, 10, 50
+      GO TO 10
    45 IERR = 34
    50 CALL F2FINL(IST, IFNL)
       IF (IERR) 90, 60, 90
