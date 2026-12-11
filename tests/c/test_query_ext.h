@@ -400,14 +400,16 @@ TEST test_extensions_all(void) {
   ASSERT_EQ(FORTRAN_ORM_OK, fortran_orm_connect_cstr(":memory:", &db));
 
   /* Migrations */
-  strcpy(mig_dir, "/tmp/fortran_orm_mig_test");
-#if defined(_WIN32)
-  _mkdir(mig_dir);
-#else
-  mkdir(mig_dir, 0700);
-#endif
+  strcpy(mig_dir, "fortran_orm_mig_test");
   strcpy(sql_file, mig_dir);
   strcat(sql_file, "/001_create_m.sql");
+  remove(sql_file);
+  rmdir(mig_dir);
+#if defined(_WIN32)
+  ASSERT_EQ(0, _mkdir(mig_dir));
+#else
+  ASSERT_EQ(0, mkdir(mig_dir, 0700));
+#endif
   fp = fopen(sql_file, "wb");
   ASSERT(fp != NULL);
   fputs("-- UP\nCREATE TABLE mig_tbl(id INT);\n-- DOWN\nDROP TABLE mig_tbl;\n",

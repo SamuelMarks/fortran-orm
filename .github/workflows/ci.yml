@@ -215,7 +215,7 @@ jobs:
             os: macos-latest
             cc: clang
             run_cov: true
-          - name: Windows x86_64 | MSYS2 MINGW64 | 12 Eras
+          - name: Windows x86_64 | MSYS2 UCRT64 | 12 Eras
             os: windows-latest
             cc: gcc
             run_cov: false
@@ -244,19 +244,19 @@ jobs:
           brew list pkg-config >/dev/null 2>&1 || brew install pkg-config
           brew list gcovr >/dev/null 2>&1 || brew install gcovr
 
-      - name: Setup MSYS2 MinGW64 toolchain (Windows)
+      - name: Setup MSYS2 UCRT64 toolchain (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-gcc-fortran
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-sqlite3
-            mingw-w64-x86_64-python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-python
 
       - name: Build, test, verify install/pkg-config & 100% coverage + ASan (Linux & macOS)
         if: runner.os != 'Windows'
@@ -282,7 +282,7 @@ jobs:
           fi
           git diff --exit-code
 
-      - name: Build, test & verify 12-era dialect compliance (Windows MSYS2 MINGW64)
+      - name: Build, test & verify 12-era dialect compliance (Windows MSYS2 UCRT64)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
@@ -293,6 +293,10 @@ jobs:
             -DFORTRAN_ORM_BUILD_EXAMPLES=ON
           cmake --build build-mingw --parallel
           ctest --test-dir build-mingw --output-on-failure -j4
+          cmake --install build-mingw --prefix "${PWD}/build-mingw/install-check"
+          test -f "${PWD}/build-mingw/install-check/include/fortran_orm_ffi.h"
+          test -n "$(find "${PWD}/build-mingw/install-check" -name "fortran-orm-config.cmake" -print -quit)"
+          test -n "$(find "${PWD}/build-mingw/install-check" -name "fortran-orm.pc" -print -quit)"
           python3 -B scripts/check_fortran_era_compliance.py
           python3 -B scripts/check_no_panics.py
 
@@ -356,18 +360,18 @@ jobs:
           brew list cmake >/dev/null 2>&1 || brew install cmake
           brew list ninja >/dev/null 2>&1 || brew install ninja
 
-      - name: Setup MSYS2 MinGW64 (Windows)
+      - name: Setup MSYS2 UCRT64 (Windows)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-gcc-fortran
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sqlite3
             zip
 
       - name: Build, test & stage release SDK (Linux & macOS)
@@ -398,7 +402,7 @@ jobs:
             fi
           )
 
-      - name: Build, test & stage release SDK (Windows MinGW64)
+      - name: Build, test & stage release SDK (Windows UCRT64)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         env:

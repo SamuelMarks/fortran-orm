@@ -987,7 +987,7 @@ TEST test_oom_fault_injection_sweep(void) {
       fortran_orm_mig_t *mg = NULL;
       fortran_orm_error_t rc;
       ASSERT_EQ(FORTRAN_ORM_OK, set_oom_at(k));
-      rc = fortran_orm_mig_init(db, "/tmp", 4u, &mg);
+      rc = fortran_orm_mig_init(db, "fortran_orm_mig_oom", 19u, &mg);
       ASSERT_EQ(FORTRAN_ORM_OK, set_oom_at(0));
       if (mg) {
         ASSERT_EQ(FORTRAN_ORM_OK, fortran_orm_mig_free(mg));

@@ -117,9 +117,7 @@ def get_fortran_gcov_executable(cov_dir):
             pass
         candidates.append(str(fc_dir / "gcov"))
 
-    candidates.extend(
-        ["gcov-16", "gcov-15", "gcov-14", "gcov-13", "gcov-12", "gcov"]
-    )
+    candidates.extend(["gcov-16", "gcov-15", "gcov-14", "gcov-13", "gcov-12", "gcov"])
     for cand in candidates:
         resolved = shutil.which(cand)
         if not resolved:
@@ -367,9 +365,7 @@ def collect_fortran_coverage(root, cov_dir):
                 continue
             if not fpath.is_file():
                 continue
-            src_lines = fpath.read_text(
-                encoding="utf-8", errors="replace"
-            ).splitlines()
+            src_lines = fpath.read_text(encoding="utf-8", errors="replace").splitlines()
             rec = files_agg.setdefault(
                 rel, {"fns": {}, "lines": {}, "branches": {}, "src": src_lines}
             )
@@ -392,9 +388,7 @@ def collect_fortran_coverage(root, cov_dir):
                 raw = src_lines[lno - 1] if 1 <= lno <= len(src_lines) else ""
                 if FORTRAN_SPEC_LINE_RE.match(raw):
                     continue
-                rec["lines"][lno] = rec["lines"].get(lno, 0) + int(
-                    ln.get("count", 0)
-                )
+                rec["lines"][lno] = rec["lines"].get(lno, 0) + int(ln.get("count", 0))
                 stmt = (
                     raw[6:72].strip()
                     if is_fixed and len(raw) > 6
@@ -407,9 +401,7 @@ def collect_fortran_coverage(root, cov_dir):
                         if not br.get("throw", False)
                     ]
                     if b_list:
-                        prev = rec["branches"].setdefault(
-                            lno, [0] * len(b_list)
-                        )
+                        prev = rec["branches"].setdefault(lno, [0] * len(b_list))
                         if len(prev) < len(b_list):
                             prev.extend([0] * (len(b_list) - len(prev)))
                         for idx, br in enumerate(b_list):
@@ -449,21 +441,15 @@ def collect_fortran_coverage(root, cov_dir):
         for lno, cnt in sorted(rec["lines"].items()):
             if cnt == 0:
                 snippet = (
-                    rec["src"][lno - 1].strip()
-                    if 1 <= lno <= len(rec["src"])
-                    else ""
+                    rec["src"][lno - 1].strip() if 1 <= lno <= len(rec["src"]) else ""
                 )
                 details.append(f"{rel}:{lno}: uncovered line `{snippet}`")
         for lno, counts in sorted(rec["branches"].items()):
             if any(c == 0 for c in counts):
                 snippet = (
-                    rec["src"][lno - 1].strip()
-                    if 1 <= lno <= len(rec["src"])
-                    else ""
+                    rec["src"][lno - 1].strip() if 1 <= lno <= len(rec["src"]) else ""
                 )
-                details.append(
-                    f"{rel}:{lno}: uncovered branch {counts} on `{snippet}`"
-                )
+                details.append(f"{rel}:{lno}: uncovered branch {counts} on `{snippet}`")
 
     return {
         "present": len(file_entries) > 0,

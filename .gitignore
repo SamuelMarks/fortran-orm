@@ -36,4 +36,5 @@ fortran-orm-v*.tar.gz
 fortran-orm-v*.zip
 asan.log*
 ubsan.log*
+fortran_orm_mig_test/
 .DS_Store
